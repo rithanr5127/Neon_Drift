@@ -1,0 +1,57 @@
+# G0051 – NEON DRIFT
+
+A futuristic 2D top-down neon arcade racing game built with **vanilla HTML5 Canvas, CSS3, and JavaScript** — zero frameworks, libraries, or external dependencies.
+
+## Project Files
+
+The application consists strictly of three source files plus documentation:
+
+- `index.html` — Responsive game interface, telemetry HUD, title screen, level selection modal, and game-state overlays.
+- `style.css` — Full-screen dark futuristic neon theme with cyan (`#00f5ff`), electric blue (`#0088ff`), purple (`#9d4edd`), and magenta (`#ff00cc`) accents.
+- `game.js` — Modular 2D game engine featuring a `requestAnimationFrame` delta-time loop, spline track geometry, drift physics, collision detection, particle effects, and state machine (`MENU`, `PLAYING`, `PAUSED`, `LEVEL_COMPLETE`, `WIN`, `GAME_OVER`).
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| `W` / `Arrow Up` | Accelerate |
+| `S` / `Arrow Down` | Brake / Reverse |
+| `A` / `Arrow Left` | Steer Left |
+| `D` / `Arrow Right` | Steer Right |
+| `Space` | Activate Boost (when boost energy is available) |
+| `Esc` / `P` | Pause or Resume |
+| `R` | Quick Restart (active level) |
+
+## Levels & Objectives
+
+### Level 01 — DRIFT TRAINING
+- **Track**: Single-screen closed neon training circuit auto-fitted to the viewport.
+- **Hazards**: None (practice-focused arena).
+- **Timer**: Elapsed training timer (no countdown pressure).
+- **Objective**: Master drifting and collect **6 Energy Cores** to unlock Level 2 (`LEVEL_COMPLETE`).
+
+### Level 02 — NEON CHALLENGE
+- **Track**: Larger, tighter multi-chicane circuit with smooth camera tracking and mini-map.
+- **Hazards**: 7 animated moving neon blockers (transverse laser sweepers and patrolling drones) and **3 Lives**.
+- **Timer**: **75-second countdown timer**.
+- **Objective**: Collect **10 Energy Cores** before time expires or all 3 lives are lost to achieve **VICTORY (`WIN`)**.
+
+## Scoring & Mechanics
+
+- **Drifting**: High-speed cornering or brake-assisted turns lower lateral grip for controlled arcade slides, leaving neon tire marks, sparks, and earning continuous drift points.
+- **Boost Energy Cores**: Each collected core restores `+25%` Boost Energy and awards `+150` points.
+- **Completion Bonuses**: Clearing Level 1 awards `+400` bonus points; winning Level 2 awards `+600` base bonus plus remaining-time and remaining-lives bonuses.
+
+## Running Locally
+
+Because `NEON DRIFT` uses zero external modules or network dependencies, you can run it immediately in either of two ways:
+
+1. **Direct File Launch**:
+   Open `index.html` directly in any modern desktop or mobile web browser (Chrome, Edge, Firefox, Safari).
+2. **Local Static Server** (optional):
+   ```bash
+   npx serve .
+   # or
+   python -m http.server 8080
+   ```
+   Then visit `http://localhost:8080`.

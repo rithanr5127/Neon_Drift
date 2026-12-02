@@ -1,0 +1,2500 @@
+(() => {
+  "use strict";
+
+  /**
+   * Core game states for G0051 - NEON DRIFT.
+   */
+  const GAME_STATES = Object.freeze({
+    MENU: "MENU",
+    PLAYING: "PLAYING",
+    PAUSED: "PAUSED",
+    LEVEL_COMPLETE: "LEVEL_COMPLETE",
+    WIN: "WIN",
+    GAME_OVER: "GAME_OVER",
+  });
+
+  /**
+   * Complete two-level progression definitions.
+   */
+  const LEVELS = Object.freeze([
+    {
+      index: 0,
+      code: "01",
+      name: "DRIFT TRAINING",
+      tier: "TRAINING",
+      description:
+        "Single-screen neon circuit. Practice drifting and collect 6 energy cores with no time limit.",
+      accentPrimary: "#00f5ff",
+      accentSecondary: "#0088ff",
+      driftAccent: "#ff00cc",
+      gridGlow: "rgba(0, 245, 255, 0.14)",
+      singleScreen: true,
+      roadHalfWidth: 104,
+      timerMode: "elapsed",
+      timeLimit: 0,
+      hasObstacles: false,
+      lives: Infinity,
+      energyTarget: 6,
+      energyOrbCount: 8,
+      orbRespawnTime: 6.5,
+      controlPoints: [
+        { x: -120, y: -250 },
+        { x: 180, y: -250 },
+        { x: 470, y: -190 },
+        { x: 520, y: 20 },
+        { x: 380, y: 235 },
+        { x: 80, y: 185 },
+        { x: -210, y: 255 },
+        { x: -490, y: 185 },
+        { x: -530, y: -40 },
+        { x: -410, y: -225 },
+      ],
+    },
+    {
+      index: 1,
+      code: "02",
+      name: "NEON CHALLENGE",
+      tier: "CHALLENGE",
+      description:
+        "Complex circuit with moving neon blockers, 3 lives, and a 75s countdown. Collect 10 energy cores.",
+      accentPrimary: "#9d4edd",
+      accentSecondary: "#ff00cc",
+      driftAccent: "#00f5ff",
+      gridGlow: "rgba(157, 78, 221, 0.16)",
+      singleScreen: false,
+      roadHalfWidth: 122,
+      timerMode: "countdown",
+      timeLimit: 75,
+      hasObstacles: true,
+      lives: 3,
+      energyTarget: 10,
+      energyOrbCount: 14,
+      orbRespawnTime: 6.0,
+      controlPoints: [
+        { x: -180, y: -575 },
+        { x: 320, y: -575 },
+        { x: 800, y: -500 },
+        { x: 960, y: -160 },
+        { x: 700, y: 120 },
+        { x: 940, y: 470 },
+        { x: 540, y: 690 },
+        { x: 40, y: 540 },
+        { x: -340, y: 680 },
+        { x: -740, y: 560 },
+        { x: -950, y: 210 },
+        { x: -680, y: -90 },
+        { x: -920, y: -380 },
+        { x: -640, y: -560 },
+      ],
+    },
+  ]);
+
+  function clamp(val, min, max) {
+    return Math.max(min, Math.min(max, val));
+  }
+
+  /**
+   * Manages game state transitions and subscriber notifications.
+   */
+  class GameStateMachine {
+    constructor(initialState = GAME_STATES.MENU) {
+      this.current = initialState;
+      this.previous = null;
+      this.listeners = new Set();
+    }
+
+    is(state) {
+      return this.current === state;
+    }
+
+    subscribe(listener) {
+      this.listeners.add(listener);
+      return () => this.listeners.delete(listener);
+    }
+
+    transition(nextState) {
+      if (!Object.values(GAME_STATES).includes(nextState)) {
+        throw new Error(`Invalid game state: ${nextState}`);
+      }
+      if (this.current === nextState) {
+        return false;
+      }
+      this.previous = this.current;
+      this.current = nextState;
+      for (const listener of this.listeners) {
+        listener(this.current, this.previous);
+      }
+      return true;
+    }
+  }
+
+  /**
+   * Tracks keyboard state for driving, drifting, boosting, and quick actions.
+   */
+  class InputController {
+    constructor() {
+      this.keys = new Set();
+      this.onPauseToggle = null;
+      this.onRestart = null;
+      this.onCloseModal = null;
+
+      window.addEventListener("keydown", (e) => this.handleKeyDown(e));
+      window.addEventListener("keyup", (e) => this.handleKeyUp(e));
+      window.addEventListener("blur", () => this.clear());
+    }
+
+    clear() {
+      this.keys.clear();
+    }
+
+    handleKeyDown(event) {
+      const code = event.code;
+
+      if (
+        code === "ArrowUp" ||
+        code === "ArrowDown" ||
+        code === "ArrowLeft" ||
+        code === "ArrowRight" ||
+        code === "Space"
+      ) {
+        event.preventDefault();
+      }
+
+      if (!event.repeat) {
+        if (code === "Escape") {
+          if (this.onCloseModal && this.onCloseModal()) {
+            return;
+          }
+          if (this.onPauseToggle) {
+            this.onPauseToggle();
+          }
+          return;
+        }
+        if (code === "KeyP") {
+          if (this.onPauseToggle) {
+            this.onPauseToggle();
+          }
+          return;
+        }
+        if (code === "KeyR") {
+          if (this.onRestart) {
+            this.onRestart();
+          }
+          return;
+        }
+      }
+
+      this.keys.add(code);
+    }
+
+    handleKeyUp(event) {
+      this.keys.delete(event.code);
+    }
+
+    isAccelerating() {
+      return this.keys.has("KeyW") || this.keys.has("ArrowUp");
+    }
+
+    isBraking() {
+      return this.keys.has("KeyS") || this.keys.has("ArrowDown");
+    }
+
+    isSteeringLeft() {
+      return this.keys.has("KeyA") || this.keys.has("ArrowLeft");
+    }
+
+    isSteeringRight() {
+      return this.keys.has("KeyD") || this.keys.has("ArrowRight");
+    }
+
+    isBoosting() {
+      return this.keys.has("Space");
+    }
+  }
+
+  /**
+   * Closed Catmull-Rom spline neon circuit with cached boundaries,
+   * bounding box metrics, collectibles, and moving neon blockers.
+   */
+  class NeonTrack {
+    constructor(levelConfig) {
+      this.level = levelConfig;
+      this.roadHalfWidth = levelConfig.roadHalfWidth;
+      this.points = [];
+      this.innerEdge = [];
+      this.outerEdge = [];
+      this.totalLength = 0;
+      this.bounds = {
+        minX: 0,
+        maxX: 0,
+        minY: 0,
+        maxY: 0,
+        centerX: 0,
+        centerY: 0,
+        width: 1,
+        height: 1,
+      };
+      this._closestScratch = {
+        index: 0,
+        progress: 0,
+        cx: 0,
+        cy: 0,
+        dx: 0,
+        dy: 0,
+        dist: 0,
+      };
+
+      this.buildGeometry(levelConfig.controlPoints);
+      this.buildCachedPaths();
+    }
+
+    catmullRom(p0, p1, p2, p3, t) {
+      const t2 = t * t;
+      const t3 = t2 * t;
+      return {
+        x:
+          0.5 *
+          (2 * p1.x +
+            (-p0.x + p2.x) * t +
+            (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 +
+            (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+        y:
+          0.5 *
+          (2 * p1.y +
+            (-p0.y + p2.y) * t +
+            (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 +
+            (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3),
+      };
+    }
+
+    buildGeometry(controlPoints) {
+      const raw = [];
+      const n = controlPoints.length;
+      const subdivisions = 22;
+
+      for (let i = 0; i < n; i += 1) {
+        const p0 = controlPoints[(i - 1 + n) % n];
+        const p1 = controlPoints[i];
+        const p2 = controlPoints[(i + 1) % n];
+        const p3 = controlPoints[(i + 2) % n];
+        for (let s = 0; s < subdivisions; s += 1) {
+          raw.push(this.catmullRom(p0, p1, p2, p3, s / subdivisions));
+        }
+      }
+
+      let accumDist = 0;
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+
+      const count = raw.length;
+      for (let i = 0; i < count; i += 1) {
+        const prev = raw[(i - 1 + count) % count];
+        const curr = raw[i];
+        const next = raw[(i + 1) % count];
+
+        const dx = next.x - prev.x;
+        const dy = next.y - prev.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const tx = dx / len;
+        const ty = dy / len;
+        const nx = -ty;
+        const ny = tx;
+
+        if (i > 0) {
+          accumDist += Math.hypot(curr.x - raw[i - 1].x, curr.y - raw[i - 1].y);
+        }
+
+        const inner = {
+          x: curr.x + nx * this.roadHalfWidth,
+          y: curr.y + ny * this.roadHalfWidth,
+        };
+        const outer = {
+          x: curr.x - nx * this.roadHalfWidth,
+          y: curr.y - ny * this.roadHalfWidth,
+        };
+
+        minX = Math.min(minX, inner.x, outer.x);
+        maxX = Math.max(maxX, inner.x, outer.x);
+        minY = Math.min(minY, inner.y, outer.y);
+        maxY = Math.max(maxY, inner.y, outer.y);
+
+        this.points.push({
+          x: curr.x,
+          y: curr.y,
+          tx,
+          ty,
+          nx,
+          ny,
+          dist: accumDist,
+          progress: i / count,
+        });
+        this.innerEdge.push(inner);
+        this.outerEdge.push(outer);
+      }
+
+      const last = raw[count - 1];
+      const first = raw[0];
+      this.totalLength = accumDist + Math.hypot(first.x - last.x, first.y - last.y);
+
+      this.bounds = {
+        minX,
+        maxX,
+        minY,
+        maxY,
+        centerX: (minX + maxX) * 0.5,
+        centerY: (minY + maxY) * 0.5,
+        width: Math.max(1, maxX - minX),
+        height: Math.max(1, maxY - minY),
+      };
+    }
+
+    buildCachedPaths() {
+      if (typeof Path2D === "undefined") {
+        this.roadPath = null;
+        this.innerPath = null;
+        this.outerPath = null;
+        this.centerPath = null;
+        return;
+      }
+
+      const makeClosedPath = (pts) => {
+        const p = new Path2D();
+        p.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i += 1) {
+          p.lineTo(pts[i].x, pts[i].y);
+        }
+        p.closePath();
+        return p;
+      };
+
+      this.innerPath = makeClosedPath(this.innerEdge);
+      this.outerPath = makeClosedPath(this.outerEdge);
+      this.centerPath = makeClosedPath(this.points);
+
+      const road = new Path2D();
+      road.moveTo(this.outerEdge[0].x, this.outerEdge[0].y);
+      for (let i = 1; i < this.outerEdge.length; i += 1) {
+        road.lineTo(this.outerEdge[i].x, this.outerEdge[i].y);
+      }
+      road.closePath();
+      road.moveTo(this.innerEdge[0].x, this.innerEdge[0].y);
+      for (let i = this.innerEdge.length - 1; i >= 0; i -= 1) {
+        road.lineTo(this.innerEdge[i].x, this.innerEdge[i].y);
+      }
+      road.closePath();
+      this.roadPath = road;
+    }
+
+    getSpawnPose() {
+      const idx = 4;
+      const p = this.points[idx];
+      return {
+        x: p.x,
+        y: p.y,
+        angle: Math.atan2(p.ty, p.tx),
+        trackIndex: idx,
+      };
+    }
+
+    createEnergyCollectibles() {
+      const orbs = [];
+      const count = this.level.energyOrbCount;
+      const n = this.points.length;
+      const lateralSpread = this.roadHalfWidth * 0.44;
+
+      for (let i = 0; i < count; i += 1) {
+        const idx = Math.floor(((i + 0.65) / count) * n) % n;
+        const pt = this.points[idx];
+        const lateralPattern =
+          i % 3 === 0 ? 0 : i % 2 === 0 ? lateralSpread : -lateralSpread;
+
+        orbs.push({
+          id: i,
+          x: pt.x + pt.nx * lateralPattern,
+          y: pt.y + pt.ny * lateralPattern,
+          radius: 14,
+          active: true,
+          respawnTimer: 0,
+          pulsePhase: i * 0.75,
+        });
+      }
+      return orbs;
+    }
+
+    createObstacles() {
+      if (!this.level.hasObstacles) {
+        return [];
+      }
+
+      const n = this.points.length;
+      const configs = [
+        { frac: 0.14, type: "sweeper", speed: 1.9, phase: 0.0, halfW: 26, halfH: 12 },
+        { frac: 0.27, type: "sweeper", speed: 2.3, phase: 1.4, halfW: 28, halfH: 12 },
+        { frac: 0.41, type: "patrol", speed: 1.25, phase: 0.5, span: 12, halfW: 22, halfH: 13 },
+        { frac: 0.54, type: "sweeper", speed: 2.5, phase: 2.2, halfW: 28, halfH: 12 },
+        { frac: 0.67, type: "sweeper", speed: 2.1, phase: 3.6, halfW: 26, halfH: 12 },
+        { frac: 0.79, type: "patrol", speed: 1.4, phase: 1.9, span: 14, halfW: 22, halfH: 13 },
+        { frac: 0.91, type: "sweeper", speed: 2.4, phase: 4.5, halfW: 28, halfH: 12 },
+      ];
+
+      return configs.map((cfg, idx) => {
+        const baseIdx = Math.floor(cfg.frac * n) % n;
+        const pt = this.points[baseIdx];
+        return {
+          id: idx,
+          type: cfg.type,
+          baseIdx,
+          speed: cfg.speed,
+          phase: cfg.phase,
+          span: cfg.span || 0,
+          halfW: cfg.halfW,
+          halfH: cfg.halfH,
+          x: pt.x,
+          y: pt.y,
+          angle: Math.atan2(pt.ny, pt.nx),
+          trail: [],
+          trailHead: 0,
+        };
+      });
+    }
+
+    updateObstacles(obstacles, time) {
+      const n = this.points.length;
+      const sweepAmplitude = this.roadHalfWidth - 36;
+
+      for (let i = 0; i < obstacles.length; i += 1) {
+        const obs = obstacles[i];
+
+        // Reuse trail nodes without per-frame allocations
+        if (obs.trail.length < 6) {
+          obs.trail.push({ x: obs.x, y: obs.y });
+        } else {
+          const recycled = obs.trail[obs.trailHead];
+          recycled.x = obs.x;
+          recycled.y = obs.y;
+          obs.trailHead = (obs.trailHead + 1) % 6;
+        }
+
+        if (obs.type === "sweeper") {
+          const pt = this.points[obs.baseIdx];
+          const offset = Math.sin(time * obs.speed + obs.phase) * sweepAmplitude;
+          obs.x = pt.x + pt.nx * offset;
+          obs.y = pt.y + pt.ny * offset;
+          obs.angle = Math.atan2(pt.ty, pt.tx);
+        } else {
+          const deltaIdx = Math.sin(time * obs.speed + obs.phase) * obs.span;
+          const idxFloat = (obs.baseIdx + deltaIdx + n) % n;
+          const idxA = Math.floor(idxFloat);
+          const idxB = (idxA + 1) % n;
+          const frac = idxFloat - idxA;
+          const pA = this.points[idxA];
+          const pB = this.points[idxB];
+
+          const cx = pA.x + (pB.x - pA.x) * frac;
+          const cy = pA.y + (pB.y - pA.y) * frac;
+          const laneWeave =
+            Math.cos(time * obs.speed * 1.4 + obs.phase) *
+            (this.roadHalfWidth * 0.45);
+          obs.x = cx + pA.nx * laneWeave;
+          obs.y = cy + pA.ny * laneWeave;
+          obs.angle = Math.atan2(pA.ty, pA.tx);
+        }
+      }
+    }
+
+    /**
+     * Projects (x, y) onto the closest centerline segment using a scratch object
+     * to avoid per-frame allocations.
+     */
+    findClosestPoint(x, y, hintIndex = -1) {
+      const pts = this.points;
+      const n = pts.length;
+      const out = this._closestScratch;
+      let bestDistSq = Infinity;
+      let found = false;
+
+      const testSegment = (i) => {
+        const a = pts[i];
+        const b = pts[(i + 1) % n];
+        const abx = b.x - a.x;
+        const aby = b.y - a.y;
+        const abLenSq = abx * abx + aby * aby || 1;
+        const t = clamp(((x - a.x) * abx + (y - a.y) * aby) / abLenSq, 0, 1);
+
+        const cx = a.x + abx * t;
+        const cy = a.y + aby * t;
+        const dx = x - cx;
+        const dy = y - cy;
+        const distSq = dx * dx + dy * dy;
+
+        if (distSq < bestDistSq) {
+          bestDistSq = distSq;
+          found = true;
+          out.index = i;
+          out.progress = (i + t) / n;
+          out.cx = cx;
+          out.cy = cy;
+          out.dx = dx;
+          out.dy = dy;
+        }
+      };
+
+      if (hintIndex >= 0 && hintIndex < n) {
+        const windowRadius = 24;
+        for (let offset = -windowRadius; offset <= windowRadius; offset += 1) {
+          testSegment((hintIndex + offset + n) % n);
+        }
+      }
+
+      if (!found || bestDistSq > (this.roadHalfWidth * 0.95) ** 2) {
+        bestDistSq = Infinity;
+        for (let i = 0; i < n; i += 1) {
+          testSegment(i);
+        }
+      }
+
+      if (!found) {
+        return null;
+      }
+
+      out.dist = Math.sqrt(bestDistSq);
+      return out;
+    }
+  }
+
+  /**
+   * Top-down neon racing car with smooth physics, arcade drifting,
+   * boundary clamping, and obstacle collision support.
+   */
+  class NeonCar {
+    constructor(track) {
+      this.track = track;
+      this.radius = 17;
+      this.length = 46;
+      this.width = 24;
+      this.wheelPositions = [
+        { x: 0, y: 0 },
+        { x: 0, y: 0 },
+      ];
+      this.reset(track);
+    }
+
+    reset(track = this.track) {
+      this.track = track;
+      const spawn = this.track.getSpawnPose();
+      this.x = spawn.x;
+      this.y = spawn.y;
+      this.angle = spawn.angle;
+      this.vx = 0;
+      this.vy = 0;
+      this.angularVel = 0;
+
+      this.speed = 0;
+      this.forwardSpeed = 0;
+      this.lateralSpeed = 0;
+
+      this.isDrifting = false;
+      this.driftIntensity = 0;
+      this.driftScoreBuffer = 0;
+      this.driftDuration = 0;
+      this.isBoosting = false;
+      this.isBraking = false;
+      this.wallFlash = 0;
+      this.invulnTimer = 0;
+
+      this.trackIndex = spawn.trackIndex;
+      this.progress = spawn.trackIndex / this.track.points.length;
+      this.prevProgress = this.progress;
+      this.updateRearWheelPositions();
+    }
+
+    updateRearWheelPositions() {
+      const cos = Math.cos(this.angle);
+      const sin = Math.sin(this.angle);
+      const rx = -sin;
+      const ry = cos;
+      const rearOffset = -15;
+      const halfTrack = 10;
+
+      this.wheelPositions[0].x = this.x + cos * rearOffset + rx * halfTrack;
+      this.wheelPositions[0].y = this.y + sin * rearOffset + ry * halfTrack;
+      this.wheelPositions[1].x = this.x + cos * rearOffset - rx * halfTrack;
+      this.wheelPositions[1].y = this.y + sin * rearOffset - ry * halfTrack;
+      return this.wheelPositions;
+    }
+
+    update(dt, input, sim, callbacks) {
+      const throttle = input.isAccelerating() ? 1 : 0;
+      const brake = input.isBraking() ? 1 : 0;
+      const steerInput =
+        (input.isSteeringRight() ? 1 : 0) - (input.isSteeringLeft() ? 1 : 0);
+      const wantBoost = input.isBoosting();
+
+      this.isBraking = brake > 0;
+      this.wallFlash = Math.max(0, this.wallFlash - dt * 3.5);
+      this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+
+      this.isBoosting = wantBoost && sim.boostEnergy > 0.5;
+      if (this.isBoosting) {
+        sim.boostEnergy = Math.max(0, sim.boostEnergy - 24 * dt);
+        if (sim.boostEnergy <= 0) {
+          this.isBoosting = false;
+        }
+      }
+
+      const prevFx = Math.cos(this.angle);
+      const prevFy = Math.sin(this.angle);
+      const prevForwardSpeed = this.vx * prevFx + this.vy * prevFy;
+
+      const absPrevForward = Math.abs(prevForwardSpeed);
+      const steerFactor =
+        absPrevForward < 8 ? 0 : Math.min(1, 0.36 + (absPrevForward / 180) * 0.64);
+      const reverseSign = prevForwardSpeed >= -10 ? 1 : -1;
+
+      const initiatingSlide =
+        prevForwardSpeed > 240 &&
+        Math.abs(steerInput) > 0 &&
+        (prevForwardSpeed > 265 || brake > 0 || Math.abs(this.lateralSpeed) > 85);
+
+      const targetTurnRate =
+        steerInput *
+        steerFactor *
+        reverseSign *
+        (initiatingSlide ? 3.45 : 2.85);
+
+      this.angularVel +=
+        (targetTurnRate - this.angularVel) * Math.min(1, 14 * dt);
+      this.angle += this.angularVel * dt;
+
+      const fx = Math.cos(this.angle);
+      const fy = Math.sin(this.angle);
+      const rx = -fy;
+      const ry = fx;
+
+      let forwardSpeed = this.vx * fx + this.vy * fy;
+      let lateralSpeed = this.vx * rx + this.vy * ry;
+
+      if (throttle > 0) {
+        forwardSpeed += 700 * dt;
+      }
+      if (this.isBoosting) {
+        forwardSpeed += 540 * dt;
+      }
+
+      if (brake > 0) {
+        if (forwardSpeed > 25) {
+          forwardSpeed = Math.max(0, forwardSpeed - 980 * dt);
+        } else {
+          forwardSpeed = Math.max(-190, forwardSpeed - 340 * dt);
+        }
+      }
+
+      if (throttle === 0 && !this.isBoosting) {
+        forwardSpeed *= Math.exp(-1.4 * dt);
+      }
+
+      const maxForwardSpeed = this.isBoosting ? 790 : 540;
+      if (forwardSpeed > maxForwardSpeed) {
+        forwardSpeed -= (forwardSpeed - maxForwardSpeed) * Math.min(1, 5.5 * dt);
+      }
+
+      const lateralGrip = initiatingSlide ? 3.1 : steerInput === 0 ? 11.5 : 10.5;
+      lateralSpeed *= Math.exp(-lateralGrip * dt);
+
+      const maxLateral = Math.max(85, Math.abs(forwardSpeed) * 0.68);
+      lateralSpeed = clamp(lateralSpeed, -maxLateral, maxLateral);
+
+      this.vx = fx * forwardSpeed + rx * lateralSpeed;
+      this.vy = fy * forwardSpeed + ry * lateralSpeed;
+
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
+
+      this.forwardSpeed = forwardSpeed;
+      this.lateralSpeed = lateralSpeed;
+      this.speed = Math.hypot(this.vx, this.vy);
+
+      const slipRatio = Math.abs(lateralSpeed) / Math.max(1, this.speed);
+      this.isDrifting =
+        forwardSpeed > 180 && Math.abs(lateralSpeed) > 85 && slipRatio > 0.22;
+      this.driftIntensity = this.isDrifting
+        ? clamp((Math.abs(lateralSpeed) - 65) / 165, 0.15, 1)
+        : 0;
+
+      if (this.isDrifting) {
+        this.driftDuration += dt;
+        const ptsPerSec = 135 * (0.6 + this.driftIntensity * 0.8);
+        const gained = ptsPerSec * dt;
+        this.driftScoreBuffer += gained;
+        sim.score += gained;
+      } else {
+        if (this.driftDuration > 0.35 && this.driftScoreBuffer >= 12) {
+          callbacks.onDriftFinished(Math.round(this.driftScoreBuffer), this.x, this.y);
+        }
+        this.driftDuration = 0;
+        this.driftScoreBuffer = 0;
+      }
+
+      this.resolveTrackBoundary(callbacks);
+    }
+
+    resolveTrackBoundary(callbacks) {
+      const closest = this.track.findClosestPoint(
+        this.x,
+        this.y,
+        this.trackIndex
+      );
+      if (!closest) return;
+
+      this.trackIndex = closest.index;
+      this.prevProgress = this.progress;
+      this.progress = closest.progress;
+
+      const maxOffset = this.track.roadHalfWidth - this.radius;
+      if (closest.dist > maxOffset && closest.dist > 0.0001) {
+        const outX = closest.dx / closest.dist;
+        const outY = closest.dy / closest.dist;
+
+        this.x = closest.cx + outX * maxOffset;
+        this.y = closest.cy + outY * maxOffset;
+
+        const outwardVel = this.vx * outX + this.vy * outY;
+        if (outwardVel > 0) {
+          const restitution = 0.25;
+          this.vx -= (1 + restitution) * outwardVel * outX;
+          this.vy -= (1 + restitution) * outwardVel * outY;
+          this.vx *= 0.86;
+          this.vy *= 0.86;
+
+          if (outwardVel > 85) {
+            this.wallFlash = 1;
+            if (callbacks && callbacks.onWallImpact) {
+              callbacks.onWallImpact(
+                this.x + outX * this.radius,
+                this.y + outY * this.radius
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Renders Level 1 single-screen training arena and Level 2 challenge track,
+   * moving neon blockers, collectibles, car, particles, and HUD overlays.
+   * Caches gradients/sprites to minimize per-frame allocations.
+   */
+  class CanvasRenderer {
+    constructor(canvas, container, track) {
+      this.canvas = canvas;
+      this.container = container;
+      this.track = track;
+      this.ctx = canvas.getContext("2d");
+      if (!this.ctx) {
+        throw new Error("Unable to initialize 2D Canvas rendering context.");
+      }
+
+      this.width = 0;
+      this.height = 0;
+      this.dpr = 1;
+      this.camera = { x: 0, y: 0, zoom: 0.8 };
+      this.resizeObserver = null;
+
+      // Cached screen-space gradients (rebuilt only on resize)
+      this.boostVignetteGrad = null;
+      this.collisionVignetteGrad = null;
+      this.headlightGrad = null;
+
+      this.bindResize();
+      this.resize();
+      this.buildStaticGradients();
+    }
+
+    buildStaticGradients() {
+      const ctx = this.ctx;
+      const beam = ctx.createLinearGradient(20, 0, 120, 0);
+      beam.addColorStop(0, "rgba(0, 245, 255, 0.24)");
+      beam.addColorStop(1, "rgba(0, 245, 255, 0)");
+      this.headlightGrad = beam;
+    }
+
+    rebuildViewportGradients() {
+      const w = this.width;
+      const h = this.height;
+      if (w <= 0 || h <= 0) return;
+
+      const ctx = this.ctx;
+      const rInner = Math.min(w, h) * 0.32;
+      const rOuter = Math.max(w, h) * 0.74;
+
+      const boostGrad = ctx.createRadialGradient(
+        w * 0.5,
+        h * 0.5,
+        rInner,
+        w * 0.5,
+        h * 0.5,
+        rOuter
+      );
+      boostGrad.addColorStop(0, "rgba(0, 0, 0, 0)");
+      boostGrad.addColorStop(1, "rgba(255, 0, 204, 0.22)");
+      this.boostVignetteGrad = boostGrad;
+
+      const hitGrad = ctx.createRadialGradient(
+        w * 0.5,
+        h * 0.5,
+        Math.min(w, h) * 0.25,
+        w * 0.5,
+        h * 0.5,
+        rOuter
+      );
+      hitGrad.addColorStop(0, "rgba(0, 0, 0, 0)");
+      hitGrad.addColorStop(1, "rgba(255, 30, 100, 0.45)");
+      this.collisionVignetteGrad = hitGrad;
+    }
+
+    setTrack(track) {
+      this.track = track;
+      if (track.level.singleScreen) {
+        this.camera.x = track.bounds.centerX;
+        this.camera.y = track.bounds.centerY;
+      }
+    }
+
+    bindResize() {
+      if (typeof ResizeObserver !== "undefined") {
+        this.resizeObserver = new ResizeObserver(() => this.resize());
+        this.resizeObserver.observe(this.container);
+      }
+      window.addEventListener("resize", () => this.resize());
+    }
+
+    resize() {
+      const rect = this.canvas.getBoundingClientRect();
+      const targetWidth = Math.max(1, Math.floor(rect.width));
+      const targetHeight = Math.max(1, Math.floor(rect.height));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      if (
+        targetWidth === this.width &&
+        targetHeight === this.height &&
+        dpr === this.dpr
+      ) {
+        return;
+      }
+
+      this.width = targetWidth;
+      this.height = targetHeight;
+      this.dpr = dpr;
+
+      this.canvas.width = Math.floor(targetWidth * dpr);
+      this.canvas.height = Math.floor(targetHeight * dpr);
+      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      this.rebuildViewportGradients();
+    }
+
+    updateCamera(car, state, dt, visualTime) {
+      if (this.track.level.singleScreen) {
+        const padX = 48;
+        const padY = 82;
+        const fitX = (this.width - padX) / this.track.bounds.width;
+        const fitY = (this.height - padY) / this.track.bounds.height;
+        const targetZoom = clamp(Math.min(fitX, fitY), 0.32, 1.35);
+
+        this.camera.x += (this.track.bounds.centerX - this.camera.x) * Math.min(1, 8 * dt);
+        this.camera.y += (this.track.bounds.centerY - this.camera.y) * Math.min(1, 8 * dt);
+        this.camera.zoom += (targetZoom - this.camera.zoom) * Math.min(1, 8 * dt);
+        return;
+      }
+
+      if (state === GAME_STATES.MENU) {
+        const targetX = Math.cos(visualTime * 0.18) * 320;
+        const targetY = Math.sin(visualTime * 0.14) * 240;
+        this.camera.x += (targetX - this.camera.x) * Math.min(1, 3 * dt);
+        this.camera.y += (targetY - this.camera.y) * Math.min(1, 3 * dt);
+        this.camera.zoom = 0.58;
+        return;
+      }
+
+      const lookAhead = 0.18;
+      const targetX = car.x + car.vx * lookAhead;
+      const targetY = car.y + car.vy * lookAhead;
+      const baseScale = clamp(Math.min(this.width, this.height) / 720, 0.72, 1.08);
+      const speedZoomOffset = clamp(car.speed / 790, 0, 1) * 0.1;
+      const targetZoom = baseScale * (1.0 - speedZoomOffset);
+
+      const followRate = Math.min(1, 9 * dt);
+      this.camera.x += (targetX - this.camera.x) * followRate;
+      this.camera.y += (targetY - this.camera.y) * followRate;
+      this.camera.zoom += (targetZoom - this.camera.zoom) * Math.min(1, 5 * dt);
+    }
+
+    render(state, sim, car, level) {
+      const ctx = this.ctx;
+      const w = this.width;
+      const h = this.height;
+      if (w <= 0 || h <= 0) return;
+
+      ctx.fillStyle = "#04060e";
+      ctx.fillRect(0, 0, w, h);
+
+      let shakeX = 0;
+      let shakeY = 0;
+      if (sim.screenShake > 0) {
+        const mag = sim.screenShake * 18;
+        shakeX = (Math.random() - 0.5) * mag;
+        shakeY = (Math.random() - 0.5) * mag;
+      }
+
+      ctx.save();
+      ctx.translate(w * 0.5 + shakeX, h * 0.5 + shakeY);
+      ctx.scale(this.camera.zoom, this.camera.zoom);
+      ctx.translate(-this.camera.x, -this.camera.y);
+
+      this.drawWorldGrid(ctx, w, h, level);
+      this.drawTrack(ctx, level);
+      this.drawTireMarks(ctx, sim.tireMarks);
+      this.drawCollectibles(ctx, sim.collectibles, sim.visualTime);
+      this.drawObstacles(ctx, sim.obstacles, sim.visualTime);
+      this.drawRings(ctx, sim.rings);
+      this.drawParticles(ctx, sim.particles);
+      this.drawCar(ctx, car, level, sim.visualTime);
+      this.drawPopups(ctx, sim.popups);
+
+      ctx.restore();
+
+      if (sim.collisionFlash > 0.02 && this.collisionVignetteGrad) {
+        ctx.save();
+        ctx.globalAlpha = clamp(sim.collisionFlash, 0, 1);
+        ctx.fillStyle = this.collisionVignetteGrad;
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
+      } else if (car.isBoosting && state === GAME_STATES.PLAYING && this.boostVignetteGrad) {
+        ctx.fillStyle = this.boostVignetteGrad;
+        ctx.fillRect(0, 0, w, h);
+      }
+
+      if (state !== GAME_STATES.MENU) {
+        this.drawDriftAndSpeedBanner(ctx, w, h, car, sim);
+        if (!level.singleScreen) {
+          this.drawMinimap(ctx, w, h, car, sim.collectibles, sim.obstacles, level);
+        }
+      }
+
+      if (sim.bannerTimer > 0 && state === GAME_STATES.PLAYING) {
+        this.drawLevelIntroBanner(ctx, w, h, level, sim.bannerTimer);
+      }
+
+      this.drawCanvasTelemetry(ctx, w, h, state, level);
+    }
+
+    drawWorldGrid(ctx, w, h, level) {
+      const step = 110;
+      const halfW = (w * 0.65) / this.camera.zoom + 160;
+      const halfH = (h * 0.65) / this.camera.zoom + 160;
+      const startX = Math.floor((this.camera.x - halfW) / step) * step;
+      const endX = this.camera.x + halfW;
+      const startY = Math.floor((this.camera.y - halfH) / step) * step;
+      const endY = this.camera.y + halfH;
+
+      ctx.save();
+      ctx.strokeStyle = level.gridGlow;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = startX; x <= endX; x += step) {
+        ctx.moveTo(x, startY);
+        ctx.lineTo(x, endY);
+      }
+      for (let y = startY; y <= endY; y += step) {
+        ctx.moveTo(startX, y);
+        ctx.lineTo(endX, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    drawTrack(ctx, level) {
+      ctx.save();
+
+      ctx.fillStyle = "#0b1024";
+      if (this.track.roadPath) {
+        ctx.fill(this.track.roadPath, "evenodd");
+      }
+
+      ctx.strokeStyle = "rgba(220, 242, 255, 0.16)";
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([20, 24]);
+      if (this.track.centerPath) {
+        ctx.stroke(this.track.centerPath);
+      }
+      ctx.setLineDash([]);
+
+      const pts = this.track.points;
+      ctx.strokeStyle = level.singleScreen
+        ? "rgba(0, 245, 255, 0.22)"
+        : "rgba(157, 78, 221, 0.25)";
+      ctx.lineWidth = 2;
+      for (let i = 10; i < pts.length; i += 18) {
+        const p = pts[i];
+        const ang = Math.atan2(p.ty, p.tx);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(ang);
+        ctx.beginPath();
+        ctx.moveTo(-9, -12);
+        ctx.lineTo(6, 0);
+        ctx.lineTo(-9, 12);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const startPt = pts[0];
+      const hw = this.track.roadHalfWidth;
+      ctx.save();
+      ctx.translate(startPt.x, startPt.y);
+      ctx.rotate(Math.atan2(startPt.ty, startPt.tx));
+      const squares = 8;
+      const cellSize = (hw * 2) / squares;
+      for (let r = 0; r < 2; r += 1) {
+        for (let c = 0; c < squares; c += 1) {
+          ctx.fillStyle =
+            (r + c) % 2 === 0
+              ? "rgba(0, 245, 255, 0.8)"
+              : "rgba(10, 14, 30, 0.9)";
+          ctx.fillRect(
+            -cellSize + r * cellSize,
+            -hw + c * cellSize,
+            cellSize,
+            cellSize
+          );
+        }
+      }
+      ctx.restore();
+
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = "rgba(0, 136, 255, 0.24)";
+      if (this.track.outerPath) ctx.stroke(this.track.outerPath);
+      ctx.strokeStyle = "rgba(255, 0, 204, 0.24)";
+      if (this.track.innerPath) ctx.stroke(this.track.innerPath);
+
+      ctx.lineWidth = 2.5;
+      ctx.shadowBlur = 10;
+      ctx.strokeStyle = level.accentPrimary;
+      ctx.shadowColor = level.accentPrimary;
+      if (this.track.outerPath) ctx.stroke(this.track.outerPath);
+
+      ctx.strokeStyle = level.accentSecondary;
+      ctx.shadowColor = level.accentSecondary;
+      if (this.track.innerPath) ctx.stroke(this.track.innerPath);
+
+      ctx.restore();
+    }
+
+    drawTireMarks(ctx, marks) {
+      if (marks.length === 0) return;
+      ctx.save();
+      ctx.lineCap = "round";
+      for (let i = 0; i < marks.length; i += 1) {
+        const m = marks[i];
+        ctx.strokeStyle = `rgba(${m.rgb}, ${m.alpha.toFixed(3)})`;
+        ctx.lineWidth = m.width;
+        ctx.beginPath();
+        ctx.moveTo(m.x1, m.y1);
+        ctx.lineTo(m.x2, m.y2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    drawCollectibles(ctx, collectibles, time) {
+      ctx.save();
+      for (let i = 0; i < collectibles.length; i += 1) {
+        const orb = collectibles[i];
+        if (!orb.active) continue;
+
+        const pulse = 1 + 0.16 * Math.sin(time * 4.5 + orb.pulsePhase);
+        const r = orb.radius * pulse;
+
+        // Layered neon halo without creating CanvasGradients every frame
+        ctx.fillStyle = "rgba(255, 0, 204, 0.16)";
+        ctx.beginPath();
+        ctx.arc(orb.x, orb.y, r * 1.85, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "rgba(0, 245, 255, 0.28)";
+        ctx.beginPath();
+        ctx.arc(orb.x, orb.y, r * 1.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(orb.x, orb.y);
+        ctx.rotate(time * 2.4 + orb.pulsePhase);
+        ctx.fillStyle = "#eef9ff";
+        ctx.strokeStyle = "#00f5ff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.72);
+        ctx.lineTo(r * 0.72, 0);
+        ctx.lineTo(0, r * 0.72);
+        ctx.lineTo(-r * 0.72, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    drawObstacles(ctx, obstacles, time) {
+      if (!obstacles || obstacles.length === 0) return;
+
+      ctx.save();
+      for (let i = 0; i < obstacles.length; i += 1) {
+        const obs = obstacles[i];
+
+        const tLen = obs.trail.length;
+        for (let t = 0; t < tLen; t += 1) {
+          const idx = (obs.trailHead + t) % tLen;
+          const tp = obs.trail[idx];
+          const alpha = ((t + 1) / tLen) * 0.2;
+          ctx.fillStyle = `rgba(255, 40, 120, ${alpha.toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(tp.x, tp.y, 8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.save();
+        ctx.translate(obs.x, obs.y);
+        ctx.rotate(obs.angle);
+
+        const pulse = 0.72 + 0.28 * Math.sin(time * 7 + obs.phase);
+
+        ctx.fillStyle = `rgba(255, 30, 120, ${(0.18 * pulse).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, obs.halfW * 1.45, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.shadowColor = "#ff1e7a";
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = "#26081a";
+        ctx.strokeStyle = "#ff2a85";
+        ctx.lineWidth = 2.2;
+        ctx.fillRect(-obs.halfW, -obs.halfH, obs.halfW * 2, obs.halfH * 2);
+        ctx.strokeRect(-obs.halfW, -obs.halfH, obs.halfW * 2, obs.halfH * 2);
+
+        ctx.fillStyle = `rgba(255, 110, 190, ${pulse.toFixed(3)})`;
+        ctx.fillRect(-obs.halfW + 5, -3, obs.halfW * 2 - 10, 6);
+
+        ctx.fillStyle = "#ff00cc";
+        ctx.beginPath();
+        ctx.arc(-obs.halfW, 0, 4, 0, Math.PI * 2);
+        ctx.arc(obs.halfW, 0, 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    drawRings(ctx, rings) {
+      if (rings.length === 0) return;
+      ctx.save();
+      ctx.lineWidth = 3;
+      for (let i = 0; i < rings.length; i += 1) {
+        const ring = rings[i];
+        ctx.strokeStyle = `rgba(${ring.rgb}, ${ring.alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(ring.x, ring.y, ring.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    drawParticles(ctx, particles) {
+      if (particles.length === 0) return;
+      ctx.save();
+      for (let i = 0; i < particles.length; i += 1) {
+        const p = particles[i];
+        ctx.fillStyle = `rgba(${p.rgb}, ${p.alpha.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    drawCar(ctx, car, level, time) {
+      ctx.save();
+      if (car.invulnTimer > 0 && Math.floor(car.invulnTimer * 16) % 2 === 0) {
+        ctx.globalAlpha = 0.45;
+      }
+
+      ctx.translate(car.x, car.y);
+      ctx.rotate(car.angle);
+
+      const auraColor =
+        car.invulnTimer > 0 || car.wallFlash > 0.1
+          ? "rgba(255, 60, 140, 0.28)"
+          : car.isBoosting
+          ? "rgba(255, 0, 204, 0.24)"
+          : car.isDrifting
+          ? "rgba(157, 78, 221, 0.24)"
+          : "rgba(0, 245, 255, 0.16)";
+
+      ctx.fillStyle = auraColor;
+      ctx.beginPath();
+      ctx.arc(0, 0, 34, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (car.invulnTimer > 0) {
+        ctx.strokeStyle = "rgba(0, 245, 255, 0.78)";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, 28, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      if (this.headlightGrad) {
+        ctx.fillStyle = this.headlightGrad;
+        ctx.beginPath();
+        ctx.moveTo(20, -8);
+        ctx.lineTo(120, -32);
+        ctx.lineTo(120, 32);
+        ctx.lineTo(20, 8);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      const flameLen = car.isBoosting
+        ? 26 + Math.sin(time * 42) * 6
+        : car.speed > 40
+        ? 9 + (car.speed / 540) * 9 + Math.sin(time * 28) * 2
+        : 4;
+      const flameColor = car.isBoosting ? "#ff00cc" : level.accentPrimary;
+      ctx.fillStyle = flameColor;
+      ctx.shadowColor = flameColor;
+      ctx.shadowBlur = car.isBoosting ? 16 : 9;
+
+      for (const wy of [-7, 7]) {
+        ctx.beginPath();
+        ctx.moveTo(-22, wy - 3);
+        ctx.lineTo(-22, wy + 3);
+        ctx.lineTo(-22 - flameLen, wy);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.shadowColor = car.isDrifting ? "#ff00cc" : level.accentPrimary;
+      ctx.shadowBlur = 11;
+      ctx.fillStyle = "#0e1532";
+      ctx.strokeStyle = car.isDrifting ? "#ff66df" : level.accentPrimary;
+      ctx.lineWidth = 2;
+
+      ctx.beginPath();
+      ctx.moveTo(24, 0);
+      ctx.lineTo(14, -10);
+      ctx.lineTo(-6, -13);
+      ctx.lineTo(-22, -11);
+      ctx.lineTo(-20, 0);
+      ctx.lineTo(-22, 11);
+      ctx.lineTo(-6, 13);
+      ctx.lineTo(14, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = level.accentSecondary;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(4, -9);
+      ctx.lineTo(-14, -10);
+      ctx.moveTo(4, 9);
+      ctx.lineTo(-14, 10);
+      ctx.stroke();
+
+      ctx.fillStyle = "#162a56";
+      ctx.strokeStyle = "#00f5ff";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(10, 0);
+      ctx.lineTo(0, -5);
+      ctx.lineTo(-10, -4);
+      ctx.lineTo(-10, 4);
+      ctx.lineTo(0, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      if (car.isBraking) {
+        ctx.fillStyle = "#ff2a85";
+        ctx.shadowColor = "#ff2a85";
+        ctx.shadowBlur = 12;
+        ctx.fillRect(-23, -10, 3, 5);
+        ctx.fillRect(-23, 5, 3, 5);
+      }
+
+      ctx.restore();
+    }
+
+    drawPopups(ctx, popups) {
+      if (popups.length === 0) return;
+      ctx.save();
+      ctx.font = '700 13px "Cascadia Code", Consolas, monospace';
+      ctx.textAlign = "center";
+      for (let i = 0; i < popups.length; i += 1) {
+        const pop = popups[i];
+        ctx.fillStyle = `rgba(${pop.rgb}, ${pop.alpha.toFixed(3)})`;
+        ctx.fillText(pop.text, pop.x, pop.y);
+      }
+      ctx.restore();
+    }
+
+    drawDriftAndSpeedBanner(ctx, w, h, car, sim) {
+      const level = this.track.level;
+      ctx.save();
+      const speedKmh = Math.round(car.speed * 0.42);
+      ctx.font = '700 13px "Cascadia Code", Consolas, monospace';
+      ctx.textAlign = "left";
+      ctx.fillStyle = car.isBoosting ? "#ff66df" : "#00f5ff";
+      ctx.fillText(`SPD ${String(speedKmh).padStart(3, "0")} KM/H`, 16, 26);
+
+      ctx.fillStyle = "#c78bff";
+      ctx.fillText(
+        `CORES ${sim.energyCollected}/${level.energyTarget}`,
+        16,
+        46
+      );
+
+      if (car.isDrifting) {
+        ctx.fillStyle = "#ff66df";
+        ctx.fillText(`DRIFTING +${Math.round(car.driftScoreBuffer)}`, 16, 66);
+      } else if (car.isBoosting) {
+        ctx.fillStyle = "#00f5ff";
+        ctx.fillText("BOOST ENGAGED", 16, 66);
+      }
+      ctx.restore();
+    }
+
+    drawLevelIntroBanner(ctx, w, h, level, bannerTimer) {
+      const alpha = clamp(bannerTimer / 0.6, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(7, 11, 26, 0.84)";
+      ctx.strokeStyle = level.accentPrimary;
+      ctx.lineWidth = 1.5;
+
+      const boxW = Math.min(460, w - 40);
+      const boxH = 56;
+      const bx = (w - boxW) * 0.5;
+      const by = 20;
+      ctx.fillRect(bx, by, boxW, boxH);
+      ctx.strokeRect(bx, by, boxW, boxH);
+
+      ctx.textAlign = "center";
+      ctx.font = '700 14px "Cascadia Code", Consolas, monospace';
+      ctx.fillStyle = level.accentPrimary;
+      ctx.fillText(`LEVEL ${level.code} // ${level.name}`, w * 0.5, by + 23);
+
+      ctx.font = '600 11px "Cascadia Code", Consolas, monospace';
+      ctx.fillStyle = "#eef6ff";
+      const goalMsg = level.hasObstacles
+        ? `COLLECT ${level.energyTarget} CORES BEFORE ${level.timeLimit}s // AVOID BLOCKERS`
+        : `COLLECT ${level.energyTarget} CORES TO COMPLETE TRAINING`;
+      ctx.fillText(goalMsg, w * 0.5, by + 42);
+      ctx.restore();
+    }
+
+    drawMinimap(ctx, w, h, car, collectibles, obstacles, level) {
+      const mapW = 148;
+      const mapH = 108;
+      const pad = 14;
+      const x0 = w - mapW - pad;
+      const y0 = 14;
+
+      if (w < 460 || h < 320) return;
+
+      ctx.save();
+      ctx.fillStyle = "rgba(7, 11, 26, 0.78)";
+      ctx.strokeStyle = "rgba(157, 78, 221, 0.42)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      if (ctx.roundRect) {
+        ctx.roundRect(x0, y0, mapW, mapH, 8);
+      } else {
+        ctx.rect(x0, y0, mapW, mapH);
+      }
+      ctx.fill();
+      ctx.stroke();
+
+      const scale = 0.056;
+      const cx = x0 + mapW * 0.5;
+      const cy = y0 + mapH * 0.52;
+
+      ctx.strokeStyle = level.accentPrimary;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      const pts = this.track.points;
+      for (let i = 0; i < pts.length; i += 3) {
+        const mx = cx + pts[i].x * scale;
+        const my = cy + pts[i].y * scale;
+        if (i === 0) ctx.moveTo(mx, my);
+        else ctx.lineTo(mx, my);
+      }
+      ctx.closePath();
+      ctx.stroke();
+
+      ctx.fillStyle = "#00f5ff";
+      for (let i = 0; i < collectibles.length; i += 1) {
+        const orb = collectibles[i];
+        if (!orb.active) continue;
+        ctx.fillRect(cx + orb.x * scale - 1.5, cy + orb.y * scale - 1.5, 3, 3);
+      }
+
+      if (obstacles) {
+        ctx.fillStyle = "#ff2a85";
+        for (let i = 0; i < obstacles.length; i += 1) {
+          const obs = obstacles[i];
+          ctx.fillRect(cx + obs.x * scale - 2, cy + obs.y * scale - 2, 4, 4);
+        }
+      }
+
+      ctx.fillStyle = "#eef6ff";
+      ctx.beginPath();
+      ctx.arc(cx + car.x * scale, cy + car.y * scale, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    drawCanvasTelemetry(ctx, w, h, state, level) {
+      ctx.save();
+      ctx.font = '600 11px "Cascadia Code", Consolas, monospace';
+      ctx.fillStyle = "rgba(142, 164, 200, 0.7)";
+      ctx.textAlign = "left";
+      ctx.fillText(
+        `G0051 // ${level.code} ${level.name} // STATE: ${state}`,
+        16,
+        h - 14
+      );
+
+      ctx.textAlign = "right";
+      ctx.fillStyle = "rgba(0, 245, 255, 0.7)";
+      ctx.fillText(`${w}x${h} @ ${this.dpr}x`, w - 16, h - 14);
+      ctx.restore();
+    }
+  }
+
+  /**
+   * Synchronizes DOM HUD readouts, overlays, and interactive controls.
+   * Caches last rendered telemetry strings to avoid redundant DOM writes.
+   */
+  class HUDController {
+    constructor(handlers) {
+      this.handlers = handlers;
+      this.levelsOpen = false;
+      this.scorePulseTimer = 0;
+      this.boostPulseTimer = 0;
+      this.livesPulseTimer = 0;
+      this.pendingLevelIndex = 0;
+
+      this._lastTelemetry = {
+        objective: "",
+        score: "",
+        lives: "",
+        timer: "",
+        boost: -1,
+        lowTime: null,
+        lowTimePulse: null,
+        lowLives: null,
+      };
+
+      this.el = {
+        level: document.getElementById("hud-level"),
+        objective: document.getElementById("hud-objective"),
+        lives: document.getElementById("hud-lives"),
+        score: document.getElementById("hud-score"),
+        timerLabel: document.getElementById("hud-timer-label"),
+        timer: document.getElementById("hud-timer"),
+        boostText: document.getElementById("hud-boost-text"),
+        boostFill: document.getElementById("hud-boost-fill"),
+        boostBarWrap: document.getElementById("hud-boost-bar-wrap"),
+
+        cardObjective: document.getElementById("hud-card-objective"),
+        cardLives: document.getElementById("hud-card-lives"),
+        cardScore: document.getElementById("hud-card-score"),
+        cardTimer: document.getElementById("hud-card-timer"),
+        cardBoost: document.getElementById("hud-card-boost"),
+
+        menuSelectedLevel: document.getElementById("menu-selected-level"),
+        levelGrid: document.getElementById("level-grid"),
+
+        btnHudPause: document.getElementById("btn-hud-pause"),
+        btnHudLevels: document.getElementById("btn-hud-levels"),
+        btnHudRestart: document.getElementById("btn-hud-restart"),
+
+        summaryLcStatus: document.getElementById("summary-lc-status"),
+        summaryLcSubtitle: document.getElementById("summary-lc-subtitle"),
+        summaryLcScore: document.getElementById("summary-lc-score"),
+        summaryLcTime: document.getElementById("summary-lc-time"),
+        summaryLcCores: document.getElementById("summary-lc-cores"),
+
+        summaryWinScore: document.getElementById("summary-win-score"),
+        summaryWinTime: document.getElementById("summary-win-time"),
+        summaryWinCores: document.getElementById("summary-win-cores"),
+        summaryWinLives: document.getElementById("summary-win-lives"),
+
+        gameOverReason: document.getElementById("gameover-reason"),
+        summaryGoScore: document.getElementById("summary-go-score"),
+        summaryGoCores: document.getElementById("summary-go-cores"),
+        summaryGoTime: document.getElementById("summary-go-time"),
+        summaryGoLives: document.getElementById("summary-go-lives"),
+
+        overlays: {
+          [GAME_STATES.MENU]: document.getElementById("overlay-menu"),
+          [GAME_STATES.PAUSED]: document.getElementById("overlay-paused"),
+          [GAME_STATES.LEVEL_COMPLETE]: document.getElementById("overlay-level-complete"),
+          [GAME_STATES.WIN]: document.getElementById("overlay-win"),
+          [GAME_STATES.GAME_OVER]: document.getElementById("overlay-game-over"),
+        },
+        overlayLevels: document.getElementById("overlay-levels"),
+      };
+
+      this.renderLevelCards(0);
+      this.bindButtons();
+    }
+
+    bindButtons() {
+      const bindClick = (id, fn) => {
+        const node = document.getElementById(id);
+        if (node) {
+          node.addEventListener("click", (e) => {
+            e.currentTarget.blur();
+            fn();
+          });
+        }
+      };
+
+      bindClick("btn-start-game", () => this.handlers.onStart());
+      bindClick("btn-open-levels", () => this.openLevelSelect());
+      bindClick("btn-menu-restart", () => this.handlers.onRestartFromLevelOne());
+
+      bindClick("btn-hud-pause", () => this.handlers.onTogglePause());
+      bindClick("btn-hud-levels", () => this.handlers.onHudLevels());
+      bindClick("btn-hud-restart", () => this.handlers.onRestart());
+
+      bindClick("btn-close-levels", () => this.closeLevelSelect());
+      bindClick("btn-launch-selected", () => {
+        this.closeLevelSelect();
+        this.handlers.onLaunchLevel(this.pendingLevelIndex);
+      });
+
+      bindClick("btn-resume-game", () => this.handlers.onResume());
+      bindClick("btn-paused-restart", () => this.handlers.onRestart());
+      bindClick("btn-paused-levels", () => this.openLevelSelect());
+      bindClick("btn-paused-menu", () => this.handlers.onMenu());
+
+      bindClick("btn-next-level", () => this.handlers.onNextLevel());
+      bindClick("btn-lc-restart", () => this.handlers.onRestart());
+      bindClick("btn-lc-menu", () => this.handlers.onMenu());
+
+      bindClick("btn-win-restart-all", () => this.handlers.onRestartFromLevelOne());
+      bindClick("btn-win-restart", () => this.handlers.onRestart());
+      bindClick("btn-win-levels", () => this.openLevelSelect());
+      bindClick("btn-win-menu", () => this.handlers.onMenu());
+
+      bindClick("btn-go-restart", () => this.handlers.onRestart());
+      bindClick("btn-go-restart-all", () => this.handlers.onRestartFromLevelOne());
+      bindClick("btn-go-levels", () => this.openLevelSelect());
+      bindClick("btn-go-menu", () => this.handlers.onMenu());
+    }
+
+    renderLevelCards(selectedIndex) {
+      this.el.levelGrid.innerHTML = "";
+      for (const level of LEVELS) {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = `level-card${level.index === selectedIndex ? " is-selected" : ""}`;
+        card.setAttribute("role", "listitem");
+        card.dataset.levelIndex = String(level.index);
+
+        card.innerHTML = `
+          <div class="level-card-top">
+            <span class="level-code">LEVEL ${level.code}</span>
+            <span class="level-tier">${level.tier}</span>
+          </div>
+          <div class="level-name">${level.name}</div>
+          <div class="level-desc">${level.description}</div>
+        `;
+
+        card.addEventListener("click", (e) => {
+          e.currentTarget.blur();
+          this.highlightLevelCard(level.index);
+          this.handlers.onPreviewLevelInMenu(level.index);
+        });
+
+        this.el.levelGrid.appendChild(card);
+      }
+    }
+
+    highlightLevelCard(index) {
+      this.pendingLevelIndex = index;
+      const cards = this.el.levelGrid.querySelectorAll(".level-card");
+      cards.forEach((card) => {
+        const idx = Number(card.dataset.levelIndex);
+        card.classList.toggle("is-selected", idx === index);
+      });
+    }
+
+    setSelectedLevel(level) {
+      this.el.level.textContent = `${level.code} // ${level.name}`;
+      this.el.menuSelectedLevel.textContent = `LVL ${level.code} — ${level.name}`;
+      this.el.timerLabel.textContent =
+        level.timerMode === "countdown" ? "COUNTDOWN" : "TRAINING TIME";
+      this.highlightLevelCard(level.index);
+    }
+
+    openLevelSelect(activeLevelIndex = this.pendingLevelIndex) {
+      this.highlightLevelCard(activeLevelIndex);
+      this.levelsOpen = true;
+      this.setOverlayVisibility(this.el.overlayLevels, true);
+    }
+
+    closeLevelSelect() {
+      this.levelsOpen = false;
+      this.setOverlayVisibility(this.el.overlayLevels, false);
+    }
+
+    setOverlayVisibility(element, visible) {
+      if (!element) return;
+      if (visible) {
+        element.hidden = false;
+        element.classList.add("is-active");
+      } else {
+        element.classList.remove("is-active");
+        element.hidden = true;
+      }
+    }
+
+    triggerScorePulse() {
+      this.scorePulseTimer = 0.28;
+      this.el.cardScore.classList.add("is-score-pulse");
+    }
+
+    triggerBoostPulse() {
+      this.boostPulseTimer = 0.35;
+      this.el.cardBoost.classList.add("is-boost-pulse");
+    }
+
+    triggerLivesPulse() {
+      this.livesPulseTimer = 0.45;
+      this.el.cardLives.classList.add("is-danger-pulse");
+    }
+
+    tickPulses(dt) {
+      if (this.scorePulseTimer > 0) {
+        this.scorePulseTimer -= dt;
+        if (this.scorePulseTimer <= 0) {
+          this.el.cardScore.classList.remove("is-score-pulse");
+        }
+      }
+      if (this.boostPulseTimer > 0) {
+        this.boostPulseTimer -= dt;
+        if (this.boostPulseTimer <= 0) {
+          this.el.cardBoost.classList.remove("is-boost-pulse");
+        }
+      }
+      if (this.livesPulseTimer > 0) {
+        this.livesPulseTimer -= dt;
+        if (this.livesPulseTimer <= 0) {
+          this.el.cardLives.classList.remove("is-danger-pulse");
+        }
+      }
+    }
+
+    syncState(state, sim, level) {
+      for (const [overlayState, element] of Object.entries(this.el.overlays)) {
+        this.setOverlayVisibility(element, overlayState === state);
+      }
+
+      const canPause = state === GAME_STATES.PLAYING || state === GAME_STATES.PAUSED;
+      this.el.btnHudPause.disabled = !canPause;
+      this.el.btnHudPause.textContent =
+        state === GAME_STATES.PAUSED ? "Resume" : "Pause";
+
+      if (state === GAME_STATES.PLAYING) {
+        this.closeLevelSelect();
+      }
+
+      const formattedScore = this.formatScore(sim.score);
+      const displayTime =
+        level.timerMode === "countdown" ? sim.timeRemaining : sim.elapsedTime;
+      const formattedTime = this.formatTime(displayTime);
+
+      if (state === GAME_STATES.LEVEL_COMPLETE) {
+        this.el.summaryLcStatus.textContent = `LEVEL ${level.code} OBJECTIVE ACHIEVED`;
+        this.el.summaryLcSubtitle.textContent =
+          "Drift training complete. Proceed to Level 2: Neon Challenge.";
+        this.el.summaryLcScore.textContent = formattedScore;
+        this.el.summaryLcTime.textContent = formattedTime;
+        this.el.summaryLcCores.textContent = `${sim.energyCollected} / ${level.energyTarget}`;
+      } else if (state === GAME_STATES.WIN) {
+        this.el.summaryWinScore.textContent = formattedScore;
+        this.el.summaryWinTime.textContent = formattedTime;
+        this.el.summaryWinCores.textContent = `${sim.energyCollected} / ${level.energyTarget}`;
+        this.el.summaryWinLives.textContent = Number.isFinite(level.lives)
+          ? `${sim.lives} / ${level.lives}`
+          : "TRAINING";
+      } else if (state === GAME_STATES.GAME_OVER) {
+        this.el.gameOverReason.textContent = sim.gameOverReason || "CHASSIS OFFLINE";
+        this.el.summaryGoScore.textContent = formattedScore;
+        this.el.summaryGoCores.textContent = `${sim.energyCollected} / ${level.energyTarget}`;
+        this.el.summaryGoTime.textContent = formattedTime;
+        this.el.summaryGoLives.textContent = Number.isFinite(level.lives)
+          ? `${Math.max(0, sim.lives)} / ${level.lives}`
+          : "TRAINING";
+      }
+
+      this.updateTelemetry(sim, level);
+    }
+
+    updateTelemetry(sim, level) {
+      const cache = this._lastTelemetry;
+      const objStr = `${sim.energyCollected} / ${level.energyTarget}`;
+      if (cache.objective !== objStr) {
+        cache.objective = objStr;
+        this.el.objective.textContent = objStr;
+      }
+
+      const scoreStr = this.formatScore(sim.score);
+      if (cache.score !== scoreStr) {
+        cache.score = scoreStr;
+        this.el.score.textContent = scoreStr;
+      }
+
+      const livesStr = Number.isFinite(level.lives)
+        ? `${Math.max(0, sim.lives)} / ${level.lives}`
+        : "TRAINING";
+      if (cache.lives !== livesStr) {
+        cache.lives = livesStr;
+        this.el.lives.textContent = livesStr;
+      }
+
+      const lowLives = Number.isFinite(level.lives) && sim.lives <= 1;
+      if (cache.lowLives !== lowLives) {
+        cache.lowLives = lowLives;
+        this.el.lives.classList.toggle("hud-value--danger", lowLives);
+      }
+
+      const displayTime =
+        level.timerMode === "countdown" ? sim.timeRemaining : sim.elapsedTime;
+      const timerStr = this.formatTime(displayTime);
+      if (cache.timer !== timerStr) {
+        cache.timer = timerStr;
+        this.el.timer.textContent = timerStr;
+      }
+
+      const lowTime = level.timerMode === "countdown" && sim.timeRemaining <= 15;
+      if (cache.lowTime !== lowTime) {
+        cache.lowTime = lowTime;
+        this.el.timer.classList.toggle("hud-value--danger", lowTime);
+      }
+
+      const lowTimePulse = lowTime && sim.timeRemaining > 0;
+      if (cache.lowTimePulse !== lowTimePulse) {
+        cache.lowTimePulse = lowTimePulse;
+        this.el.cardTimer.classList.toggle("is-danger-pulse", lowTimePulse);
+      }
+
+      const boostRounded = Math.round(sim.boostEnergy);
+      if (cache.boost !== boostRounded) {
+        cache.boost = boostRounded;
+        this.el.boostText.textContent = `${boostRounded}%`;
+        this.el.boostFill.style.width = `${boostRounded}%`;
+        this.el.boostBarWrap.setAttribute("aria-valuenow", String(boostRounded));
+      }
+    }
+
+    formatScore(score) {
+      return String(Math.max(0, Math.floor(score))).padStart(6, "0");
+    }
+
+    formatTime(seconds) {
+      const clamped = Math.max(0, seconds);
+      const mins = Math.floor(clamped / 60);
+      const secs = Math.floor(clamped % 60);
+      const hundredths = Math.floor((clamped - Math.floor(clamped)) * 100);
+      return (
+        String(mins).padStart(2, "0") +
+        ":" +
+        String(secs).padStart(2, "0") +
+        "." +
+        String(hundredths).padStart(2, "0")
+      );
+    }
+  }
+
+  /**
+   * Main game controller managing both levels, progression, collisions,
+   * HUD synchronization, and the requestAnimationFrame loop.
+   */
+  class NeonDriftEngine {
+    constructor() {
+      this.stateMachine = new GameStateMachine(GAME_STATES.MENU);
+      this.currentLevelIndex = 0;
+
+      this.tracks = LEVELS.map((lvl) => new NeonTrack(lvl));
+      this.car = new NeonCar(this.getActiveTrack());
+      this.input = new InputController();
+
+      this.sim = {
+        score: 0,
+        elapsedTime: 0,
+        timeRemaining: 0,
+        boostEnergy: 50,
+        energyCollected: 0,
+        lives: Infinity,
+        gameOverReason: "",
+        visualTime: 0,
+        bannerTimer: 0,
+        screenShake: 0,
+        collisionFlash: 0,
+        collectibles: [],
+        obstacles: [],
+        tireMarks: [],
+        particles: [],
+        rings: [],
+        popups: [],
+      };
+
+      this.prevWheelPositions = [
+        { x: 0, y: 0 },
+        { x: 0, y: 0 },
+      ];
+      this.hasPrevWheels = false;
+
+      // Pre-allocated car callbacks (zero per-frame allocation)
+      this.carCallbacks = {
+        onWallImpact: (ix, iy) => {
+          this.sim.screenShake = Math.max(this.sim.screenShake, 0.14);
+          for (let i = 0; i < 8; i += 1) {
+            const ang = Math.random() * Math.PI * 2;
+            const spd = 60 + Math.random() * 140;
+            this.spawnParticle(
+              ix,
+              iy,
+              Math.cos(ang) * spd,
+              Math.sin(ang) * spd,
+              "255, 64, 160",
+              2.2,
+              0.35
+            );
+          }
+        },
+        onDriftFinished: (pts, dx, dy) => {
+          this.hud.triggerScorePulse();
+          this.spawnPopup(dx, dy, `DRIFT +${pts}`, "255, 102, 223");
+        },
+      };
+
+      const canvas = document.getElementById("game-canvas");
+      const stage = document.getElementById("stage-container");
+      this.renderer = new CanvasRenderer(canvas, stage, this.getActiveTrack());
+
+      this.hud = new HUDController({
+        onStart: () => this.startGame(),
+        onLaunchLevel: (idx) => this.launchSelectedLevel(idx),
+        onPreviewLevelInMenu: (idx) => this.previewLevelInMenu(idx),
+        onRestart: () => this.restart(),
+        onRestartFromLevelOne: () => this.restartFromLevelOne(),
+        onTogglePause: () => this.togglePause(),
+        onResume: () => this.resumeGame(),
+        onMenu: () => this.goToMenu(),
+        onNextLevel: () => this.nextLevel(),
+        onHudLevels: () => this.openLevelsFromHud(),
+      });
+
+      this.input.onCloseModal = () => {
+        if (this.hud.levelsOpen) {
+          this.hud.closeLevelSelect();
+          return true;
+        }
+        return false;
+      };
+      this.input.onPauseToggle = () => {
+        if (
+          this.stateMachine.is(GAME_STATES.PLAYING) ||
+          this.stateMachine.is(GAME_STATES.PAUSED)
+        ) {
+          this.togglePause();
+        }
+      };
+      this.input.onRestart = () => {
+        if (!this.stateMachine.is(GAME_STATES.MENU)) {
+          this.restart();
+        }
+      };
+
+      this.stateMachine.subscribe((nextState) => {
+        if (nextState !== GAME_STATES.PLAYING) {
+          this.input.clear();
+        }
+        this.hud.syncState(nextState, this.sim, this.getCurrentLevel());
+      });
+
+      this.configureLevelSession(0, true);
+      this.hud.syncState(this.stateMachine.current, this.sim, this.getCurrentLevel());
+
+      this.rafId = null;
+      this.lastFrameTime = 0;
+      this.startLoop();
+    }
+
+    getCurrentLevel() {
+      return LEVELS[this.currentLevelIndex] || LEVELS[0];
+    }
+
+    getActiveTrack() {
+      return this.tracks[this.currentLevelIndex] || this.tracks[0];
+    }
+
+    previewLevelInMenu(index) {
+      if (index < 0 || index >= LEVELS.length) return;
+      if (this.stateMachine.is(GAME_STATES.MENU)) {
+        this.configureLevelSession(index, true);
+      }
+    }
+
+    launchSelectedLevel(index) {
+      if (index < 0 || index >= LEVELS.length) return;
+      this.configureLevelSession(index, true);
+      this.hud.closeLevelSelect();
+      if (!this.stateMachine.is(GAME_STATES.PLAYING)) {
+        this.stateMachine.transition(GAME_STATES.PLAYING);
+      } else {
+        this.hud.syncState(GAME_STATES.PLAYING, this.sim, this.getCurrentLevel());
+      }
+    }
+
+    selectLevel(index) {
+      this.previewLevelInMenu(index);
+      this.hud.highlightLevelCard(index);
+    }
+
+    configureLevelSession(levelIndex, resetScore = true) {
+      this.currentLevelIndex = levelIndex;
+      const level = this.getCurrentLevel();
+      const track = this.getActiveTrack();
+
+      this.renderer.setTrack(track);
+      this.car.reset(track);
+      this.hasPrevWheels = false;
+
+      if (resetScore) {
+        this.sim.score = 0;
+      }
+      this.sim.elapsedTime = 0;
+      this.sim.timeRemaining = level.timeLimit;
+      this.sim.boostEnergy = 50;
+      this.sim.energyCollected = 0;
+      this.sim.lives = level.lives;
+      this.sim.gameOverReason = "";
+      this.sim.bannerTimer = 2.6;
+      this.sim.screenShake = 0;
+      this.sim.collisionFlash = 0;
+
+      this.sim.collectibles = track.createEnergyCollectibles();
+      this.sim.obstacles = track.createObstacles();
+      if (level.hasObstacles) {
+        track.updateObstacles(this.sim.obstacles, this.sim.visualTime);
+      }
+      this.sim.tireMarks.length = 0;
+      this.sim.particles.length = 0;
+      this.sim.rings.length = 0;
+      this.sim.popups.length = 0;
+
+      this.hud.setSelectedLevel(level);
+      this.hud.updateTelemetry(this.sim, level);
+    }
+
+    startGame() {
+      this.configureLevelSession(this.currentLevelIndex, true);
+      this.hud.closeLevelSelect();
+      this.stateMachine.transition(GAME_STATES.PLAYING);
+    }
+
+    restart() {
+      this.configureLevelSession(this.currentLevelIndex, true);
+      this.hud.closeLevelSelect();
+      if (!this.stateMachine.is(GAME_STATES.PLAYING)) {
+        this.stateMachine.transition(GAME_STATES.PLAYING);
+      } else {
+        this.hud.syncState(GAME_STATES.PLAYING, this.sim, this.getCurrentLevel());
+      }
+    }
+
+    restartFromLevelOne() {
+      this.configureLevelSession(0, true);
+      this.hud.closeLevelSelect();
+      if (!this.stateMachine.is(GAME_STATES.PLAYING)) {
+        this.stateMachine.transition(GAME_STATES.PLAYING);
+      } else {
+        this.hud.syncState(GAME_STATES.PLAYING, this.sim, this.getCurrentLevel());
+      }
+    }
+
+    nextLevel() {
+      if (this.currentLevelIndex + 1 < LEVELS.length) {
+        this.configureLevelSession(this.currentLevelIndex + 1, false);
+        this.stateMachine.transition(GAME_STATES.PLAYING);
+      } else {
+        this.stateMachine.transition(GAME_STATES.WIN);
+      }
+    }
+
+    togglePause() {
+      if (this.stateMachine.is(GAME_STATES.PLAYING)) {
+        this.stateMachine.transition(GAME_STATES.PAUSED);
+      } else if (this.stateMachine.is(GAME_STATES.PAUSED)) {
+        this.hud.closeLevelSelect();
+        this.stateMachine.transition(GAME_STATES.PLAYING);
+      }
+    }
+
+    resumeGame() {
+      if (this.stateMachine.is(GAME_STATES.PAUSED)) {
+        this.hud.closeLevelSelect();
+        this.stateMachine.transition(GAME_STATES.PLAYING);
+      }
+    }
+
+    goToMenu() {
+      this.hud.closeLevelSelect();
+      this.configureLevelSession(0, true);
+      this.stateMachine.transition(GAME_STATES.MENU);
+    }
+
+    openLevelsFromHud() {
+      if (this.stateMachine.is(GAME_STATES.PLAYING)) {
+        this.stateMachine.transition(GAME_STATES.PAUSED);
+      }
+      this.hud.openLevelSelect(this.currentLevelIndex);
+    }
+
+    setState(nextState) {
+      return this.stateMachine.transition(nextState);
+    }
+
+    spawnParticle(x, y, vx, vy, rgb, size, life) {
+      if (this.sim.particles.length >= 240) {
+        const reused = this.sim.particles.shift();
+        reused.x = x;
+        reused.y = y;
+        reused.vx = vx;
+        reused.vy = vy;
+        reused.rgb = rgb;
+        reused.size = size;
+        reused.life = life;
+        reused.maxLife = life;
+        reused.alpha = 1;
+        this.sim.particles.push(reused);
+        return;
+      }
+      this.sim.particles.push({
+        x,
+        y,
+        vx,
+        vy,
+        rgb,
+        size,
+        life,
+        maxLife: life,
+        alpha: 1,
+      });
+    }
+
+    spawnRing(x, y, rgb, maxRadius) {
+      this.sim.rings.push({
+        x,
+        y,
+        rgb,
+        radius: 10,
+        maxRadius,
+        alpha: 0.95,
+      });
+    }
+
+    spawnPopup(x, y, text, rgb) {
+      this.sim.popups.push({
+        x,
+        y: y - 18,
+        text,
+        rgb,
+        life: 0.95,
+        maxLife: 0.95,
+        alpha: 1,
+      });
+    }
+
+    startLoop() {
+      const tick = (timestamp) => {
+        if (!this.lastFrameTime) {
+          this.lastFrameTime = timestamp;
+        }
+        const dt = Math.min((timestamp - this.lastFrameTime) / 1000, 0.05);
+        this.lastFrameTime = timestamp;
+
+        this.update(dt);
+        this.renderer.updateCamera(
+          this.car,
+          this.stateMachine.current,
+          dt,
+          this.sim.visualTime
+        );
+        this.renderer.render(
+          this.stateMachine.current,
+          this.sim,
+          this.car,
+          this.getCurrentLevel()
+        );
+
+        this.rafId = window.requestAnimationFrame(tick);
+      };
+
+      this.rafId = window.requestAnimationFrame(tick);
+    }
+
+    update(dt) {
+      const state = this.stateMachine.current;
+      const level = this.getCurrentLevel();
+      const track = this.getActiveTrack();
+
+      this.hud.tickPulses(dt);
+      this.sim.screenShake = Math.max(0, this.sim.screenShake - dt * 1.4);
+      this.sim.collisionFlash = Math.max(0, this.sim.collisionFlash - dt * 2.2);
+
+      if (state === GAME_STATES.MENU) {
+        this.sim.visualTime += dt;
+        if (level.hasObstacles) {
+          track.updateObstacles(this.sim.obstacles, this.sim.visualTime);
+        }
+        return;
+      }
+
+      if (state !== GAME_STATES.PLAYING) {
+        return;
+      }
+
+      this.sim.visualTime += dt;
+      this.sim.elapsedTime += dt;
+      this.sim.bannerTimer = Math.max(0, this.sim.bannerTimer - dt);
+
+      if (level.timerMode === "countdown") {
+        this.sim.timeRemaining = Math.max(0, this.sim.timeRemaining - dt);
+        if (this.sim.timeRemaining <= 0) {
+          this.sim.gameOverReason = "COUNTDOWN EXPIRED";
+          this.hud.updateTelemetry(this.sim, level);
+          this.stateMachine.transition(GAME_STATES.GAME_OVER);
+          return;
+        }
+      }
+
+      this.car.update(dt, this.input, this.sim, this.carCallbacks);
+
+      if (level.hasObstacles) {
+        track.updateObstacles(this.sim.obstacles, this.sim.visualTime);
+        if (this.resolveObstacleCollisions(level)) {
+          return;
+        }
+        this.car.resolveTrackBoundary(this.carCallbacks);
+      }
+
+      this.updateDriftTrails();
+      this.updateBoostParticles();
+      this.updateCollectibles(dt, level);
+      this.updateEffects(dt);
+
+      this.hud.updateTelemetry(this.sim, level);
+    }
+
+    resolveObstacleCollisions(level) {
+      const obstacles = this.sim.obstacles;
+      for (let i = 0; i < obstacles.length; i += 1) {
+        const obs = obstacles[i];
+        const cos = Math.cos(-obs.angle);
+        const sin = Math.sin(-obs.angle);
+        const dx = this.car.x - obs.x;
+        const dy = this.car.y - obs.y;
+
+        const lx = dx * cos - dy * sin;
+        const ly = dx * sin + dy * cos;
+
+        const closestX = clamp(lx, -obs.halfW, obs.halfW);
+        const closestY = clamp(ly, -obs.halfH, obs.halfH);
+        const distX = lx - closestX;
+        const distY = ly - closestY;
+        const distSq = distX * distX + distY * distY;
+
+        if (distSq < this.car.radius * this.car.radius) {
+          let localNx = 0;
+          let localNy = 0;
+          let push = 0;
+
+          if (distSq > 0.0001) {
+            const dist = Math.sqrt(distSq);
+            localNx = distX / dist;
+            localNy = distY / dist;
+            push = this.car.radius - dist + 3;
+          } else {
+            // Car center strictly inside OBB: resolve along shallowest penetration axis
+            const penX = obs.halfW - Math.abs(lx);
+            const penY = obs.halfH - Math.abs(ly);
+            if (penX < penY) {
+              localNx = lx >= 0 ? 1 : -1;
+              push = this.car.radius + penX + 3;
+            } else {
+              localNy = ly >= 0 ? 1 : -1;
+              push = this.car.radius + penY + 3;
+            }
+          }
+
+          const wCos = Math.cos(obs.angle);
+          const wSin = Math.sin(obs.angle);
+          const nx = localNx * wCos - localNy * wSin;
+          const ny = localNx * wSin + localNy * wCos;
+
+          this.car.x += nx * push;
+          this.car.y += ny * push;
+          this.car.vx = nx * 240 - this.car.vx * 0.25;
+          this.car.vy = ny * 240 - this.car.vy * 0.25;
+
+          if (this.car.invulnTimer <= 0) {
+            this.sim.lives -= 1;
+            this.car.invulnTimer = 1.4;
+            this.sim.screenShake = 0.42;
+            this.sim.collisionFlash = 0.9;
+            this.hud.triggerLivesPulse();
+
+            this.spawnRing(this.car.x, this.car.y, "255, 42, 133", 68);
+            this.spawnPopup(this.car.x, this.car.y, "BLOCKER HIT  -1 LIFE", "255, 77, 148");
+
+            for (let p = 0; p < 16; p += 1) {
+              const ang = (p / 16) * Math.PI * 2;
+              const spd = 90 + Math.random() * 160;
+              this.spawnParticle(
+                this.car.x,
+                this.car.y,
+                Math.cos(ang) * spd,
+                Math.sin(ang) * spd,
+                p % 2 === 0 ? "255, 42, 133" : "255, 180, 90",
+                2.8,
+                0.48
+              );
+            }
+
+            if (this.sim.lives <= 0) {
+              this.sim.gameOverReason = "ALL LIVES LOST";
+              this.hud.updateTelemetry(this.sim, level);
+              this.stateMachine.transition(GAME_STATES.GAME_OVER);
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
+
+    updateDriftTrails() {
+      const wheels = this.car.updateRearWheelPositions();
+      if (this.car.isDrifting && this.hasPrevWheels) {
+        const rgb = this.car.isBoosting ? "255, 0, 204" : "0, 245, 255";
+        for (let i = 0; i < 2; i += 1) {
+          if (this.sim.tireMarks.length >= 420) {
+            const m = this.sim.tireMarks.shift();
+            m.x1 = this.prevWheelPositions[i].x;
+            m.y1 = this.prevWheelPositions[i].y;
+            m.x2 = wheels[i].x;
+            m.y2 = wheels[i].y;
+            m.rgb = rgb;
+            m.width = 2.5 + this.car.driftIntensity * 2;
+            m.alpha = 0.45 + this.car.driftIntensity * 0.35;
+            this.sim.tireMarks.push(m);
+          } else {
+            this.sim.tireMarks.push({
+              x1: this.prevWheelPositions[i].x,
+              y1: this.prevWheelPositions[i].y,
+              x2: wheels[i].x,
+              y2: wheels[i].y,
+              rgb,
+              width: 2.5 + this.car.driftIntensity * 2,
+              alpha: 0.45 + this.car.driftIntensity * 0.35,
+            });
+          }
+
+          if (Math.random() < 0.65) {
+            const spread = (Math.random() - 0.5) * 90;
+            this.spawnParticle(
+              wheels[i].x,
+              wheels[i].y,
+              -this.car.vx * 0.15 + spread,
+              -this.car.vy * 0.15 + spread,
+              Math.random() < 0.5 ? "0, 245, 255" : "255, 0, 204",
+              2.2,
+              0.38
+            );
+          }
+        }
+      }
+      this.prevWheelPositions[0].x = wheels[0].x;
+      this.prevWheelPositions[0].y = wheels[0].y;
+      this.prevWheelPositions[1].x = wheels[1].x;
+      this.prevWheelPositions[1].y = wheels[1].y;
+      this.hasPrevWheels = true;
+    }
+
+    updateBoostParticles() {
+      if (!this.car.isBoosting) return;
+      const cos = Math.cos(this.car.angle);
+      const sin = Math.sin(this.car.angle);
+      const ex = this.car.x - cos * 24;
+      const ey = this.car.y - sin * 24;
+
+      for (let i = 0; i < 2; i += 1) {
+        const jitter = (Math.random() - 0.5) * 70;
+        this.spawnParticle(
+          ex,
+          ey,
+          -cos * 160 + jitter,
+          -sin * 160 + jitter,
+          i === 0 ? "255, 0, 204" : "0, 245, 255",
+          2.6,
+          0.32
+        );
+      }
+    }
+
+    updateCollectibles(dt, level) {
+      const hitRadius = this.car.radius + 8;
+      for (let i = 0; i < this.sim.collectibles.length; i += 1) {
+        const orb = this.sim.collectibles[i];
+        if (!orb.active) {
+          orb.respawnTimer -= dt;
+          if (orb.respawnTimer <= 0) {
+            orb.active = true;
+          }
+          continue;
+        }
+
+        const dx = this.car.x - orb.x;
+        const dy = this.car.y - orb.y;
+        const rSum = hitRadius + orb.radius;
+        if (dx * dx + dy * dy <= rSum * rSum) {
+          orb.active = false;
+          orb.respawnTimer = level.orbRespawnTime;
+
+          this.sim.boostEnergy = Math.min(100, this.sim.boostEnergy + 25);
+          this.sim.energyCollected += 1;
+          this.sim.score += 150;
+
+          this.hud.triggerBoostPulse();
+          this.hud.triggerScorePulse();
+
+          this.spawnRing(orb.x, orb.y, "0, 245, 255", 58);
+          this.spawnPopup(
+            orb.x,
+            orb.y,
+            `CORE ${this.sim.energyCollected}/${level.energyTarget}  +150`,
+            "0, 245, 255"
+          );
+
+          for (let p = 0; p < 14; p += 1) {
+            const ang = (p / 14) * Math.PI * 2;
+            const spd = 70 + Math.random() * 110;
+            this.spawnParticle(
+              orb.x,
+              orb.y,
+              Math.cos(ang) * spd,
+              Math.sin(ang) * spd,
+              p % 2 === 0 ? "0, 245, 255" : "255, 0, 204",
+              2.5,
+              0.45
+            );
+          }
+
+          if (this.sim.energyCollected >= level.energyTarget) {
+            this.handleObjectiveComplete(level);
+            return;
+          }
+        }
+      }
+    }
+
+    handleObjectiveComplete(level) {
+      if (level.index === 0) {
+        this.sim.score += 400;
+        this.hud.updateTelemetry(this.sim, level);
+        this.stateMachine.transition(GAME_STATES.LEVEL_COMPLETE);
+      } else {
+        const timeBonus = Math.round(this.sim.timeRemaining * 15);
+        const livesBonus = Math.max(0, this.sim.lives) * 200;
+        this.sim.score += 600 + timeBonus + livesBonus;
+        this.hud.updateTelemetry(this.sim, level);
+        this.stateMachine.transition(GAME_STATES.WIN);
+      }
+    }
+
+    updateEffects(dt) {
+      for (let i = this.sim.tireMarks.length - 1; i >= 0; i -= 1) {
+        const m = this.sim.tireMarks[i];
+        m.alpha -= dt * 0.14;
+        if (m.alpha <= 0.01) {
+          this.sim.tireMarks.splice(i, 1);
+        }
+      }
+
+      for (let i = this.sim.particles.length - 1; i >= 0; i -= 1) {
+        const p = this.sim.particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        p.alpha = clamp(p.life / p.maxLife, 0, 1);
+        if (p.life <= 0) {
+          const last = this.sim.particles.pop();
+          if (i < this.sim.particles.length) {
+            this.sim.particles[i] = last;
+          }
+        }
+      }
+
+      for (let i = this.sim.rings.length - 1; i >= 0; i -= 1) {
+        const ring = this.sim.rings[i];
+        ring.radius += dt * 155;
+        ring.alpha = clamp(1 - ring.radius / ring.maxRadius, 0, 1);
+        if (ring.radius >= ring.maxRadius) {
+          const last = this.sim.rings.pop();
+          if (i < this.sim.rings.length) {
+            this.sim.rings[i] = last;
+          }
+        }
+      }
+
+      for (let i = this.sim.popups.length - 1; i >= 0; i -= 1) {
+        const pop = this.sim.popups[i];
+        pop.y -= dt * 36;
+        pop.life -= dt;
+        pop.alpha = clamp(pop.life / pop.maxLife, 0, 1);
+        if (pop.life <= 0) {
+          const last = this.sim.popups.pop();
+          if (i < this.sim.popups.length) {
+            this.sim.popups[i] = last;
+          }
+        }
+      }
+    }
+  }
+
+  window.addEventListener("DOMContentLoaded", () => {
+    window.neonDrift = new NeonDriftEngine();
+  });
+})();
