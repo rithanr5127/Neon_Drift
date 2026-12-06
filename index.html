@@ -146,6 +146,9 @@
               <button type="button" class="btn btn--secondary" id="btn-open-levels">
                 Level Selection
               </button>
+              <button type="button" class="btn btn--ghost" id="btn-open-settings">
+                Settings
+              </button>
               <button type="button" class="btn btn--magenta-outline" id="btn-menu-restart">
                 Restart
               </button>
@@ -189,6 +192,117 @@
         </div>
       </section>
 
+      <!-- Settings & Accessibility Overlay -->
+      <section class="overlay-screen" id="overlay-settings" aria-labelledby="settings-heading" hidden>
+        <div class="panel panel--wide panel--settings">
+          <div class="panel-header">
+            <div>
+              <span class="panel-eyebrow">SYSTEM PREFERENCES // ACCESSIBILITY</span>
+              <h2 class="panel-title" id="settings-heading">SETTINGS</h2>
+            </div>
+            <button type="button" class="btn btn--ghost btn--sm" id="btn-close-settings">
+              Done
+            </button>
+          </div>
+
+          <div class="settings-grid">
+            <div class="settings-section">
+              <h3 class="settings-section-title">AUDIO</h3>
+
+              <label class="setting-row" for="setting-master-volume">
+                <span class="setting-label">Master Volume</span>
+                <div class="setting-control">
+                  <input type="range" class="volume-slider volume-slider--lg" id="setting-master-volume" min="0" max="100" value="70" />
+                  <span class="setting-val" id="setting-master-volume-val">70%</span>
+                </div>
+              </label>
+
+              <label class="setting-row" for="setting-sfx-volume">
+                <span class="setting-label">Sound Effects Volume</span>
+                <div class="setting-control">
+                  <input type="range" class="volume-slider volume-slider--lg" id="setting-sfx-volume" min="0" max="100" value="85" />
+                  <span class="setting-val" id="setting-sfx-volume-val">85%</span>
+                </div>
+              </label>
+            </div>
+
+            <div class="settings-section">
+              <h3 class="settings-section-title">VISUALS &amp; ACCESSIBILITY</h3>
+
+              <label class="setting-row" for="setting-vfx-intensity">
+                <span class="setting-label">Visual Effects Intensity</span>
+                <div class="setting-control">
+                  <input type="range" class="volume-slider volume-slider--lg" id="setting-vfx-intensity" min="0" max="100" value="100" />
+                  <span class="setting-val" id="setting-vfx-intensity-val">100%</span>
+                </div>
+              </label>
+
+              <label class="setting-row setting-row--toggle" for="setting-screen-shake">
+                <span class="setting-label">Screen Shake</span>
+                <input type="checkbox" class="setting-checkbox" id="setting-screen-shake" checked />
+              </label>
+
+              <label class="setting-row setting-row--toggle" for="setting-reduced-motion">
+                <span class="setting-label">Reduced Motion Mode</span>
+                <input type="checkbox" class="setting-checkbox" id="setting-reduced-motion" />
+              </label>
+
+              <label class="setting-row setting-row--toggle" for="setting-high-contrast">
+                <span class="setting-label">High-Contrast HUD Mode</span>
+                <input type="checkbox" class="setting-checkbox" id="setting-high-contrast" />
+              </label>
+            </div>
+          </div>
+
+          <div class="settings-section settings-section--full">
+            <div class="keybind-header">
+              <h3 class="settings-section-title">KEYBOARD REMAPPING</h3>
+              <span class="keybind-hint" id="keybind-status">Click any control to rebind (Esc cancels)</span>
+            </div>
+
+            <div class="keybind-grid">
+              <div class="keybind-row">
+                <span class="setting-label">Accelerate</span>
+                <button type="button" class="btn btn--ghost btn--sm keybind-btn" id="bind-accelerate" data-bind-action="accelerate">W</button>
+              </div>
+              <div class="keybind-row">
+                <span class="setting-label">Brake / Reverse</span>
+                <button type="button" class="btn btn--ghost btn--sm keybind-btn" id="bind-brake" data-bind-action="brake">S</button>
+              </div>
+              <div class="keybind-row">
+                <span class="setting-label">Steer Left</span>
+                <button type="button" class="btn btn--ghost btn--sm keybind-btn" id="bind-left" data-bind-action="left">A</button>
+              </div>
+              <div class="keybind-row">
+                <span class="setting-label">Steer Right</span>
+                <button type="button" class="btn btn--ghost btn--sm keybind-btn" id="bind-right" data-bind-action="right">D</button>
+              </div>
+              <div class="keybind-row">
+                <span class="setting-label">Nitro Boost</span>
+                <button type="button" class="btn btn--ghost btn--sm keybind-btn" id="bind-boost" data-bind-action="boost">SPACE</button>
+              </div>
+              <div class="keybind-row">
+                <span class="setting-label">Pause / Resume</span>
+                <button type="button" class="btn btn--ghost btn--sm keybind-btn" id="bind-pause" data-bind-action="pause">P</button>
+              </div>
+              <div class="keybind-row">
+                <span class="setting-label">Quick Restart</span>
+                <button type="button" class="btn btn--ghost btn--sm keybind-btn" id="bind-restart" data-bind-action="restart">R</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-actions panel-actions--between">
+            <button type="button" class="btn btn--magenta-outline btn--sm" id="btn-reset-settings">
+              Reset Defaults
+            </button>
+            <button type="button" class="btn btn--primary btn--sm" id="btn-save-settings">
+              Save &amp; Close
+            </button>
+          </div>
+        </div>
+      </section>
+
       <!-- PAUSED Overlay -->
       <section class="overlay-screen" id="overlay-paused" aria-labelledby="paused-heading" hidden>
         <div class="panel panel--compact">
@@ -199,6 +313,7 @@
             <button type="button" class="btn btn--primary" id="btn-resume-game">Resume</button>
             <button type="button" class="btn btn--magenta-outline" id="btn-paused-restart">Restart</button>
             <button type="button" class="btn btn--secondary" id="btn-paused-levels">Level Selection</button>
+            <button type="button" class="btn btn--secondary" id="btn-paused-settings">Settings</button>
             <button type="button" class="btn btn--ghost" id="btn-paused-menu">Main Menu</button>
           </div>
         </div>

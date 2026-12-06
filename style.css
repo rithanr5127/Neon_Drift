@@ -596,7 +596,7 @@ body {
 
 .action-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 0.7rem;
 }
 
@@ -604,6 +604,12 @@ body {
   display: flex;
   justify-content: flex-end;
   margin-top: 1.25rem;
+}
+
+.panel-actions--between {
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
 }
 
 .btn {
@@ -1046,4 +1052,232 @@ body {
     width: 60px;
     height: 44px;
   }
+}
+
+/* Settings Modal */
+.panel--settings {
+  max-height: calc(100dvh - 7.5rem);
+  overflow-y: auto;
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.settings-section {
+  background: var(--bg-card);
+  border: 1px solid rgba(0, 136, 255, 0.24);
+  border-radius: var(--radius-md);
+  padding: 0.95rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.settings-section--full {
+  margin-bottom: 0.25rem;
+}
+
+.settings-section-title {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.14em;
+  color: var(--neon-cyan);
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+}
+
+.setting-row--toggle {
+  cursor: pointer;
+}
+
+.setting-label {
+  color: var(--text-primary);
+  font-size: 0.84rem;
+}
+
+.setting-control {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.volume-slider--lg {
+  width: 108px;
+}
+
+.setting-val {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--neon-cyan);
+  min-width: 38px;
+  text-align: right;
+}
+
+.setting-checkbox {
+  appearance: none;
+  width: 42px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(0, 245, 255, 0.35);
+  position: relative;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+  flex-shrink: 0;
+}
+
+.setting-checkbox::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+  transition: transform 140ms ease, background 140ms ease;
+}
+
+.setting-checkbox:checked {
+  background: rgba(0, 245, 255, 0.25);
+  border-color: var(--neon-cyan);
+}
+
+.setting-checkbox:checked::after {
+  transform: translateX(20px);
+  background: var(--neon-cyan);
+  box-shadow: 0 0 8px rgba(0, 245, 255, 0.7);
+}
+
+.keybind-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.keybind-hint {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.keybind-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem 1rem;
+}
+
+.keybind-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.keybind-btn {
+  min-width: 96px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+}
+
+.keybind-btn.is-listening {
+  border-color: var(--neon-magenta);
+  color: var(--neon-magenta);
+  background: rgba(255, 0, 204, 0.18);
+  box-shadow: var(--glow-magenta);
+}
+
+@media (max-width: 720px) {
+  .settings-grid,
+  .keybind-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Reduced Motion Mode */
+.app-shell.is-reduced-motion *,
+.app-shell.is-reduced-motion *::before,
+.app-shell.is-reduced-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}
+
+.app-shell.is-reduced-motion .panel,
+.app-shell.is-reduced-motion .overlay-screen.is-active .panel,
+.app-shell.is-reduced-motion .btn:hover:not(:disabled) {
+  transform: none !important;
+}
+
+/* High-Contrast HUD Mode */
+.app-shell.is-high-contrast .hud-bar {
+  background: #000000;
+  border-bottom: 2px solid #ffffff;
+  backdrop-filter: none;
+}
+
+.app-shell.is-high-contrast .hud-card,
+.app-shell.is-high-contrast .audio-controls,
+.app-shell.is-high-contrast .panel {
+  background: #040408;
+  border: 2px solid #ffffff;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.app-shell.is-high-contrast .hud-label,
+.app-shell.is-high-contrast .summary-label,
+.app-shell.is-high-contrast .panel-copy,
+.app-shell.is-high-contrast .setting-label {
+  color: #ffffff;
+}
+
+.app-shell.is-high-contrast .hud-value--cyan,
+.app-shell.is-high-contrast .hud-value--blue,
+.app-shell.is-high-contrast .hud-value--purple {
+  color: #00ffff;
+  text-shadow: none;
+}
+
+.app-shell.is-high-contrast .hud-value--magenta {
+  color: #ffff00;
+  text-shadow: none;
+}
+
+.app-shell.is-high-contrast .boost-track {
+  background: #1a1a1a;
+  border: 2px solid #ffffff;
+}
+
+.app-shell.is-high-contrast .boost-fill {
+  background: #00ffff;
+  box-shadow: none;
+}
+
+.app-shell.is-high-contrast .touch-btn {
+  background: #000000;
+  border: 2px solid #ffffff;
+  backdrop-filter: none;
+}
+
+.app-shell.is-high-contrast .touch-label {
+  color: #ffffff;
+}
+
+.app-shell.is-high-contrast .btn:focus-visible,
+.app-shell.is-high-contrast .setting-checkbox:focus-visible {
+  outline: 3px solid #ffff00;
+  outline-offset: 2px;
 }

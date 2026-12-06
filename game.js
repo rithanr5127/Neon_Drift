@@ -129,6 +129,177 @@
   }
 
   /**
+   * Persistent settings & accessibility store backed by localStorage.
+   */
+  class SettingsManager {
+    constructor() {
+      this.storageKey = "neonDriftSettings";
+      this.listeners = new Set();
+      this.data = this.createDefaults();
+      this.load();
+    }
+
+    createDefaults() {
+      let systemReducedMotion = false;
+      try {
+        if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+          systemReducedMotion = Boolean(
+            window.matchMedia("(prefers-reduced-motion: reduce)").matches
+          );
+        }
+      } catch (_) {
+        systemReducedMotion = false;
+      }
+
+      return {
+        masterVolume: 0.7,
+        sfxVolume: 0.85,
+        muted: false,
+        vfxIntensity: 1.0,
+        screenShake: true,
+        reducedMotion: systemReducedMotion,
+        highContrastHud: false,
+        keyBindings: {
+          accelerate: "KeyW",
+          brake: "KeyS",
+          left: "KeyA",
+          right: "KeyD",
+          boost: "Space",
+          pause: "KeyP",
+          restart: "KeyR",
+        },
+      };
+    }
+
+    static formatKeyCode(code) {
+      if (!code || typeof code !== "string") return "---";
+      if (code.startsWith("Key")) return code.slice(3).toUpperCase();
+      if (code.startsWith("Digit")) return code.slice(5);
+      const map = {
+        Space: "SPACE",
+        ArrowUp: "UP",
+        ArrowDown: "DOWN",
+        ArrowLeft: "LEFT",
+        ArrowRight: "RIGHT",
+        ShiftLeft: "L-SHIFT",
+        ShiftRight: "R-SHIFT",
+        ControlLeft: "L-CTRL",
+        ControlRight: "R-CTRL",
+        AltLeft: "L-ALT",
+        AltRight: "R-ALT",
+        Enter: "ENTER",
+        Tab: "TAB",
+        Escape: "ESC",
+      };
+      return map[code] || code.toUpperCase();
+    }
+
+    load() {
+      try {
+        if (typeof localStorage === "undefined") return;
+        const raw = localStorage.getItem(this.storageKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object") {
+            if (typeof parsed.masterVolume === "number") {
+              this.data.masterVolume = clamp(parsed.masterVolume, 0, 1);
+            }
+            if (typeof parsed.sfxVolume === "number") {
+              this.data.sfxVolume = clamp(parsed.sfxVolume, 0, 1);
+            }
+            if (typeof parsed.muted === "boolean") {
+              this.data.muted = parsed.muted;
+            }
+            if (typeof parsed.vfxIntensity === "number") {
+              this.data.vfxIntensity = clamp(parsed.vfxIntensity, 0, 1);
+            }
+            if (typeof parsed.screenShake === "boolean") {
+              this.data.screenShake = parsed.screenShake;
+            }
+            if (typeof parsed.reducedMotion === "boolean") {
+              this.data.reducedMotion = parsed.reducedMotion;
+            }
+            if (typeof parsed.highContrastHud === "boolean") {
+              this.data.highContrastHud = parsed.highContrastHud;
+            }
+            if (parsed.keyBindings && typeof parsed.keyBindings === "object") {
+              for (const action of Object.keys(this.data.keyBindings)) {
+                const val = parsed.keyBindings[action];
+                if (typeof val === "string" && val.length > 0) {
+                  this.data.keyBindings[action] = val;
+                }
+              }
+            }
+          }
+        } else {
+          // Migrate legacy audio keys if present
+          const legacyMute = localStorage.getItem("neonDriftAudioMuted");
+          const legacyVol = localStorage.getItem("neonDriftAudioVolume");
+          if (legacyMute !== null) this.data.muted = legacyMute === "true";
+          if (legacyVol !== null && !Number.isNaN(Number(legacyVol))) {
+            this.data.masterVolume = clamp(Number(legacyVol), 0, 1);
+          }
+        }
+      } catch (_) {
+        // Ignore storage errors
+      }
+    }
+
+    save() {
+      try {
+        if (typeof localStorage === "undefined") return;
+        localStorage.setItem(this.storageKey, JSON.stringify(this.data));
+        localStorage.setItem("neonDriftAudioMuted", String(this.data.muted));
+        localStorage.setItem("neonDriftAudioVolume", String(this.data.masterVolume));
+      } catch (_) {
+        // Ignore storage errors
+      }
+    }
+
+    subscribe(listener) {
+      this.listeners.add(listener);
+      return () => this.listeners.delete(listener);
+    }
+
+    notify() {
+      for (const listener of this.listeners) {
+        listener(this.data);
+      }
+    }
+
+    update(partial) {
+      Object.assign(this.data, partial);
+      this.save();
+      this.notify();
+    }
+
+    setKeyBinding(action, code) {
+      if (!(action in this.data.keyBindings) || !code || code === "Escape") {
+        return false;
+      }
+      const previousCode = this.data.keyBindings[action];
+      if (previousCode === code) return true;
+
+      // Swap if another action already uses this key so no action becomes unbound
+      for (const [otherAction, otherCode] of Object.entries(this.data.keyBindings)) {
+        if (otherAction !== action && otherCode === code) {
+          this.data.keyBindings[otherAction] = previousCode;
+        }
+      }
+      this.data.keyBindings[action] = code;
+      this.save();
+      this.notify();
+      return true;
+    }
+
+    resetDefaults() {
+      this.data = this.createDefaults();
+      this.save();
+      this.notify();
+    }
+  }
+
+  /**
    * Procedural Web Audio API synthesizer generating dynamic engine hum,
    * throttle/brake response, drift tire screech, nitro boost, collisions,
    * energy core chimes, and UI interaction cues without external assets.
@@ -139,6 +310,7 @@
       this.initialized = false;
       this.muted = false;
       this.volume = 0.7;
+      this.sfxVolume = 0.85;
       this.prevBoosting = false;
       this.prevThrottle = false;
       this.wallHitCooldown = 0;
@@ -266,7 +438,7 @@
       driveBusGain.connect(masterGain);
 
       const sfxGain = ctx.createGain();
-      sfxGain.gain.setValueAtTime(0.85, now);
+      sfxGain.gain.setValueAtTime(this.sfxVolume, now);
       sfxGain.connect(masterGain);
 
       // Engine dual-oscillator synth
@@ -371,6 +543,19 @@
       this.nodes.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.02);
     }
 
+    syncSfxGain() {
+      if (!this.initialized || !this.ctx || !this.nodes.sfxGain) return;
+      this.nodes.sfxGain.gain.setTargetAtTime(this.sfxVolume, this.ctx.currentTime, 0.02);
+    }
+
+    applySettings(settings) {
+      this.muted = Boolean(settings.muted);
+      this.volume = clamp(Number(settings.masterVolume), 0, 1);
+      this.sfxVolume = clamp(Number(settings.sfxVolume), 0, 1);
+      this.syncMasterGain();
+      this.syncSfxGain();
+    }
+
     setMuted(muted) {
       this.muted = Boolean(muted);
       this.savePreferences();
@@ -392,6 +577,13 @@
       this.savePreferences();
       this.syncMasterGain();
       return this.volume;
+    }
+
+    setSfxVolume(vol) {
+      this.unlock();
+      this.sfxVolume = clamp(Number(vol), 0, 1);
+      this.syncSfxGain();
+      return this.sfxVolume;
     }
 
     silenceDriveBus() {
@@ -465,7 +657,13 @@
     }
 
     canPlaySfx() {
-      return Boolean(this.initialized && this.ctx && !this.muted && this.volume > 0);
+      return Boolean(
+        this.initialized &&
+          this.ctx &&
+          !this.muted &&
+          this.volume > 0 &&
+          this.sfxVolume > 0
+      );
     }
 
     playThrottleKick() {
@@ -705,6 +903,19 @@
       this.onCloseModal = null;
       this.onTouchDetected = null;
       this.onMuteToggle = null;
+
+      this.bindings = {
+        accelerate: "KeyW",
+        brake: "KeyS",
+        left: "KeyA",
+        right: "KeyD",
+        boost: "Space",
+        pause: "KeyP",
+        restart: "KeyR",
+      };
+      this.listeningAction = null;
+      this.onKeyBound = null;
+      this.onKeyBindCancelled = null;
 
       window.addEventListener("keydown", (e) => this.handleKeyDown(e));
       window.addEventListener("keyup", (e) => this.handleKeyUp(e));
@@ -970,8 +1181,83 @@
       this.clearGamepadInputs();
     }
 
+    setBindings(bindings) {
+      if (!bindings) return;
+      this.bindings = { ...this.bindings, ...bindings };
+    }
+
+    startListening(action, onBound, onCancel) {
+      this.listeningAction = action;
+      this.onKeyBound = onBound;
+      this.onKeyBindCancelled = onCancel;
+    }
+
+    cancelListening() {
+      if (!this.listeningAction) return;
+      const cancelCb = this.onKeyBindCancelled;
+      this.listeningAction = null;
+      this.onKeyBound = null;
+      this.onKeyBindCancelled = null;
+      if (cancelCb) cancelCb();
+    }
+
+    isCodeBoundElsewhere(action, code) {
+      for (const [otherAction, otherCode] of Object.entries(this.bindings)) {
+        if (otherAction !== action && otherCode === code) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    isActionKey(action, code) {
+      if (this.bindings[action] === code) return true;
+      const secondaryMap = {
+        accelerate: "ArrowUp",
+        brake: "ArrowDown",
+        left: "ArrowLeft",
+        right: "ArrowRight",
+        pause: "Escape",
+      };
+      const sec = secondaryMap[action];
+      if (sec && code === sec && !this.isCodeBoundElsewhere(action, sec)) {
+        return true;
+      }
+      return false;
+    }
+
+    isActionHeld(action) {
+      if (this.keys.has(this.bindings[action])) return true;
+      const secondaryMap = {
+        accelerate: "ArrowUp",
+        brake: "ArrowDown",
+        left: "ArrowLeft",
+        right: "ArrowRight",
+      };
+      const sec = secondaryMap[action];
+      return Boolean(
+        sec && this.keys.has(sec) && !this.isCodeBoundElsewhere(action, sec)
+      );
+    }
+
     handleKeyDown(event) {
       const code = event.code;
+
+      if (this.listeningAction) {
+        if (event.preventDefault) event.preventDefault();
+        if (event.repeat) return;
+        if (code === "Escape") {
+          this.cancelListening();
+          return;
+        }
+        const action = this.listeningAction;
+        const boundCb = this.onKeyBound;
+        this.listeningAction = null;
+        this.onKeyBound = null;
+        this.onKeyBindCancelled = null;
+        if (boundCb) boundCb(action, code);
+        return;
+      }
 
       if (
         code === "ArrowUp" ||
@@ -993,13 +1279,13 @@
           }
           return;
         }
-        if (code === "KeyP") {
+        if (this.isActionKey("pause", code)) {
           if (this.onPauseToggle) {
             this.onPauseToggle();
           }
           return;
         }
-        if (code === "KeyR") {
+        if (this.isActionKey("restart", code)) {
           if (this.onRestart) {
             this.onRestart();
           }
@@ -1022,8 +1308,7 @@
 
     isAccelerating() {
       return (
-        this.keys.has("KeyW") ||
-        this.keys.has("ArrowUp") ||
+        this.isActionHeld("accelerate") ||
         this.touchActions.accelerate > 0 ||
         this.gamepad.accelerate
       );
@@ -1031,8 +1316,7 @@
 
     isBraking() {
       return (
-        this.keys.has("KeyS") ||
-        this.keys.has("ArrowDown") ||
+        this.isActionHeld("brake") ||
         this.touchActions.brake > 0 ||
         this.gamepad.brake
       );
@@ -1040,8 +1324,7 @@
 
     isSteeringLeft() {
       return (
-        this.keys.has("KeyA") ||
-        this.keys.has("ArrowLeft") ||
+        this.isActionHeld("left") ||
         this.touchActions.left > 0 ||
         this.gamepad.steer < -0.25
       );
@@ -1049,29 +1332,23 @@
 
     isSteeringRight() {
       return (
-        this.keys.has("KeyD") ||
-        this.keys.has("ArrowRight") ||
+        this.isActionHeld("right") ||
         this.touchActions.right > 0 ||
         this.gamepad.steer > 0.25
       );
     }
 
     getSteerAxis() {
-      const digitalLeft =
-        this.keys.has("KeyA") ||
-        this.keys.has("ArrowLeft") ||
-        this.touchActions.left > 0;
+      const digitalLeft = this.isActionHeld("left") || this.touchActions.left > 0;
       const digitalRight =
-        this.keys.has("KeyD") ||
-        this.keys.has("ArrowRight") ||
-        this.touchActions.right > 0;
+        this.isActionHeld("right") || this.touchActions.right > 0;
       const digitalSteer = (digitalRight ? 1 : 0) - (digitalLeft ? 1 : 0);
       return digitalSteer !== 0 ? digitalSteer : this.gamepad.steer;
     }
 
     isBoosting() {
       return (
-        this.keys.has("Space") ||
+        this.isActionHeld("boost") ||
         this.touchActions.boost > 0 ||
         this.gamepad.boost
       );
@@ -1667,6 +1944,11 @@
       this.dpr = 1;
       this.camera = { x: 0, y: 0, zoom: 0.8 };
       this.resizeObserver = null;
+      this.visualSettings = {
+        vfxIntensity: 1.0,
+        reducedMotion: false,
+        highContrastHud: false,
+      };
 
       // Cached screen-space gradients (rebuilt only on resize)
       this.boostVignetteGrad = null;
@@ -1728,6 +2010,18 @@
       }
     }
 
+    setVisualSettings(settings) {
+      this.visualSettings.vfxIntensity = clamp(Number(settings.vfxIntensity), 0, 1);
+      this.visualSettings.reducedMotion = Boolean(settings.reducedMotion);
+      this.visualSettings.highContrastHud = Boolean(settings.highContrastHud);
+    }
+
+    getEffectiveVfx() {
+      return this.visualSettings.reducedMotion
+        ? Math.min(this.visualSettings.vfxIntensity, 0.35)
+        : this.visualSettings.vfxIntensity;
+    }
+
     bindResize() {
       if (typeof ResizeObserver !== "undefined") {
         this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -1775,6 +2069,12 @@
       }
 
       if (state === GAME_STATES.MENU) {
+        if (this.visualSettings.reducedMotion) {
+          this.camera.x = 0;
+          this.camera.y = 0;
+          this.camera.zoom = 0.58;
+          return;
+        }
         const targetX = Math.cos(visualTime * 0.18) * 320;
         const targetY = Math.sin(visualTime * 0.14) * 240;
         this.camera.x += (targetX - this.camera.x) * Math.min(1, 3 * dt);
@@ -1783,11 +2083,13 @@
         return;
       }
 
-      const lookAhead = 0.18;
+      const lookAhead = this.visualSettings.reducedMotion ? 0.08 : 0.18;
       const targetX = car.x + car.vx * lookAhead;
       const targetY = car.y + car.vy * lookAhead;
       const baseScale = clamp(Math.min(this.width, this.height) / 720, 0.72, 1.08);
-      const speedZoomOffset = clamp(car.speed / 790, 0, 1) * 0.1;
+      const speedZoomOffset = this.visualSettings.reducedMotion
+        ? 0
+        : clamp(car.speed / 790, 0, 1) * 0.1;
       const targetZoom = baseScale * (1.0 - speedZoomOffset);
 
       const followRate = Math.min(1, 9 * dt);
@@ -1830,15 +2132,24 @@
 
       ctx.restore();
 
-      if (sim.collisionFlash > 0.02 && this.collisionVignetteGrad) {
-        ctx.save();
-        ctx.globalAlpha = clamp(sim.collisionFlash, 0, 1);
-        ctx.fillStyle = this.collisionVignetteGrad;
-        ctx.fillRect(0, 0, w, h);
-        ctx.restore();
+      if (sim.collisionFlash > 0.02 && !this.visualSettings.reducedMotion && this.collisionVignetteGrad) {
+        const vfxScale = this.getEffectiveVfx();
+        if (vfxScale > 0.02) {
+          ctx.save();
+          ctx.globalAlpha = clamp(sim.collisionFlash * vfxScale, 0, 1);
+          ctx.fillStyle = this.collisionVignetteGrad;
+          ctx.fillRect(0, 0, w, h);
+          ctx.restore();
+        }
       } else if (car.isBoosting && state === GAME_STATES.PLAYING && this.boostVignetteGrad) {
-        ctx.fillStyle = this.boostVignetteGrad;
-        ctx.fillRect(0, 0, w, h);
+        const vfxScale = this.getEffectiveVfx();
+        if (vfxScale > 0.02) {
+          ctx.save();
+          ctx.globalAlpha = vfxScale;
+          ctx.fillStyle = this.boostVignetteGrad;
+          ctx.fillRect(0, 0, w, h);
+          ctx.restore();
+        }
       }
 
       if (state !== GAME_STATES.MENU) {
@@ -1944,13 +2255,16 @@
       ctx.strokeStyle = "rgba(255, 0, 204, 0.24)";
       if (this.track.innerPath) ctx.stroke(this.track.innerPath);
 
-      ctx.lineWidth = 2.5;
-      ctx.shadowBlur = 10;
-      ctx.strokeStyle = level.accentPrimary;
+      const vfxScale = this.getEffectiveVfx();
+      const hiContrast = this.visualSettings.highContrastHud;
+
+      ctx.lineWidth = hiContrast ? 4 : 2.5;
+      ctx.shadowBlur = hiContrast ? 0 : 10 * vfxScale;
+      ctx.strokeStyle = hiContrast ? "#00ffff" : level.accentPrimary;
       ctx.shadowColor = level.accentPrimary;
       if (this.track.outerPath) ctx.stroke(this.track.outerPath);
 
-      ctx.strokeStyle = level.accentSecondary;
+      ctx.strokeStyle = hiContrast ? "#ffff00" : level.accentSecondary;
       ctx.shadowColor = level.accentSecondary;
       if (this.track.innerPath) ctx.stroke(this.track.innerPath);
 
@@ -2091,8 +2405,13 @@
     }
 
     drawCar(ctx, car, level, time) {
+      const vfxScale = this.getEffectiveVfx();
       ctx.save();
-      if (car.invulnTimer > 0 && Math.floor(car.invulnTimer * 16) % 2 === 0) {
+      if (
+        !this.visualSettings.reducedMotion &&
+        car.invulnTimer > 0 &&
+        Math.floor(car.invulnTimer * 16) % 2 === 0
+      ) {
         ctx.globalAlpha = 0.45;
       }
 
@@ -2140,7 +2459,7 @@
       const flameColor = car.isBoosting ? "#ff00cc" : level.accentPrimary;
       ctx.fillStyle = flameColor;
       ctx.shadowColor = flameColor;
-      ctx.shadowBlur = car.isBoosting ? 16 : 9;
+      ctx.shadowBlur = (car.isBoosting ? 16 : 9) * vfxScale;
 
       for (const wy of [-7, 7]) {
         ctx.beginPath();
@@ -2152,7 +2471,7 @@
       }
 
       ctx.shadowColor = car.isDrifting ? "#ff00cc" : level.accentPrimary;
-      ctx.shadowBlur = 11;
+      ctx.shadowBlur = 11 * vfxScale;
       ctx.fillStyle = "#0e1532";
       ctx.strokeStyle = car.isDrifting ? "#ff66df" : level.accentPrimary;
       ctx.lineWidth = 2;
@@ -2218,14 +2537,19 @@
 
     drawDriftAndSpeedBanner(ctx, w, h, car, sim) {
       const level = this.track.level;
+      const hiContrast = this.visualSettings.highContrastHud;
       ctx.save();
       const speedKmh = Math.round(car.speed * 0.42);
       ctx.font = '700 13px "Cascadia Code", Consolas, monospace';
       ctx.textAlign = "left";
-      ctx.fillStyle = car.isBoosting ? "#ff66df" : "#00f5ff";
+      ctx.fillStyle = hiContrast
+        ? "#ffffff"
+        : car.isBoosting
+        ? "#ff66df"
+        : "#00f5ff";
       ctx.fillText(`SPD ${String(speedKmh).padStart(3, "0")} KM/H`, 16, 26);
 
-      ctx.fillStyle = "#c78bff";
+      ctx.fillStyle = hiContrast ? "#00ffff" : "#c78bff";
       ctx.fillText(
         `CORES ${sim.energyCollected}/${level.energyTarget}`,
         16,
@@ -2233,10 +2557,10 @@
       );
 
       if (car.isDrifting) {
-        ctx.fillStyle = "#ff66df";
+        ctx.fillStyle = hiContrast ? "#ffff00" : "#ff66df";
         ctx.fillText(`DRIFTING +${Math.round(car.driftScoreBuffer)}`, 16, 66);
       } else if (car.isBoosting) {
-        ctx.fillStyle = "#00f5ff";
+        ctx.fillStyle = hiContrast ? "#00ffff" : "#00f5ff";
         ctx.fillText("BOOST ENGAGED", 16, 66);
       }
       ctx.restore();
@@ -2359,6 +2683,7 @@
     constructor(handlers) {
       this.handlers = handlers;
       this.levelsOpen = false;
+      this.settingsOpen = false;
       this.scorePulseTimer = 0;
       this.boostPulseTimer = 0;
       this.livesPulseTimer = 0;
@@ -2435,6 +2760,27 @@
           [GAME_STATES.GAME_OVER]: document.getElementById("overlay-game-over"),
         },
         overlayLevels: document.getElementById("overlay-levels"),
+        overlaySettings: document.getElementById("overlay-settings"),
+
+        settingMasterVol: document.getElementById("setting-master-volume"),
+        settingMasterVolVal: document.getElementById("setting-master-volume-val"),
+        settingSfxVol: document.getElementById("setting-sfx-volume"),
+        settingSfxVolVal: document.getElementById("setting-sfx-volume-val"),
+        settingVfx: document.getElementById("setting-vfx-intensity"),
+        settingVfxVal: document.getElementById("setting-vfx-intensity-val"),
+        settingShake: document.getElementById("setting-screen-shake"),
+        settingReducedMotion: document.getElementById("setting-reduced-motion"),
+        settingHighContrast: document.getElementById("setting-high-contrast"),
+        keybindStatus: document.getElementById("keybind-status"),
+        keybindButtons: {
+          accelerate: document.getElementById("bind-accelerate"),
+          brake: document.getElementById("bind-brake"),
+          left: document.getElementById("bind-left"),
+          right: document.getElementById("bind-right"),
+          boost: document.getElementById("bind-boost"),
+          pause: document.getElementById("bind-pause"),
+          restart: document.getElementById("bind-restart"),
+        },
       };
 
       this.renderLevelCards(0);
@@ -2469,6 +2815,7 @@
 
       bindClick("btn-start-game", () => this.handlers.onStart());
       bindClick("btn-open-levels", () => this.openLevelSelect());
+      bindClick("btn-open-settings", () => this.openSettings());
       bindClick("btn-menu-restart", () => this.handlers.onRestartFromLevelOne());
 
       bindClick("btn-hud-pause", () => this.handlers.onTogglePause());
@@ -2484,7 +2831,18 @@
       bindClick("btn-resume-game", () => this.handlers.onResume());
       bindClick("btn-paused-restart", () => this.handlers.onRestart());
       bindClick("btn-paused-levels", () => this.openLevelSelect());
+      bindClick("btn-paused-settings", () => this.openSettings());
       bindClick("btn-paused-menu", () => this.handlers.onMenu());
+
+      bindClick("btn-close-settings", () => this.closeSettings());
+      bindClick("btn-save-settings", () => this.closeSettings());
+      bindClick("btn-reset-settings", () => {
+        if (this.handlers.onResetSettings) {
+          this.handlers.onResetSettings();
+        }
+      });
+
+      this.bindSettingsInputs();
 
       bindClick("btn-next-level", () => this.handlers.onNextLevel());
       bindClick("btn-lc-restart", () => this.handlers.onRestart());
@@ -2499,6 +2857,117 @@
       bindClick("btn-go-restart-all", () => this.handlers.onRestartFromLevelOne());
       bindClick("btn-go-levels", () => this.openLevelSelect());
       bindClick("btn-go-menu", () => this.handlers.onMenu());
+    }
+
+    bindSettingsInputs() {
+      if (this.el.settingMasterVol) {
+        this.el.settingMasterVol.addEventListener("input", (e) => {
+          this.handlers.onVolumeChange(Number(e.currentTarget.value) / 100);
+        });
+      }
+      if (this.el.settingSfxVol) {
+        this.el.settingSfxVol.addEventListener("input", (e) => {
+          this.handlers.onSfxVolumeChange(Number(e.currentTarget.value) / 100);
+        });
+      }
+      if (this.el.settingVfx) {
+        this.el.settingVfx.addEventListener("input", (e) => {
+          this.handlers.onVfxChange(Number(e.currentTarget.value) / 100);
+        });
+      }
+      if (this.el.settingShake) {
+        this.el.settingShake.addEventListener("change", (e) => {
+          this.handlers.onToggleShake(Boolean(e.currentTarget.checked));
+        });
+      }
+      if (this.el.settingReducedMotion) {
+        this.el.settingReducedMotion.addEventListener("change", (e) => {
+          this.handlers.onToggleReducedMotion(Boolean(e.currentTarget.checked));
+        });
+      }
+      if (this.el.settingHighContrast) {
+        this.el.settingHighContrast.addEventListener("change", (e) => {
+          this.handlers.onToggleHighContrast(Boolean(e.currentTarget.checked));
+        });
+      }
+
+      for (const [action, btn] of Object.entries(this.el.keybindButtons)) {
+        if (!btn) continue;
+        btn.addEventListener("click", (e) => {
+          e.currentTarget.blur();
+          if (this.handlers.onMenuClick) this.handlers.onMenuClick();
+          this.clearListeningHighlight();
+          btn.classList.add("is-listening");
+          btn.textContent = "PRESS KEY...";
+          if (this.el.keybindStatus) {
+            this.el.keybindStatus.textContent = `Listening for "${action.toUpperCase()}" (Esc cancels)`;
+          }
+          if (this.handlers.onStartRebind) {
+            this.handlers.onStartRebind(action);
+          }
+        });
+      }
+    }
+
+    clearListeningHighlight() {
+      for (const btn of Object.values(this.el.keybindButtons)) {
+        if (btn) btn.classList.remove("is-listening");
+      }
+    }
+
+    openSettings() {
+      this.settingsOpen = true;
+      this.setOverlayVisibility(this.el.overlaySettings, true);
+    }
+
+    closeSettings() {
+      this.settingsOpen = false;
+      this.clearListeningHighlight();
+      if (this.handlers.onCancelRebind) {
+        this.handlers.onCancelRebind();
+      }
+      if (this.el.keybindStatus) {
+        this.el.keybindStatus.textContent = "Click any control to rebind (Esc cancels)";
+      }
+      this.setOverlayVisibility(this.el.overlaySettings, false);
+    }
+
+    syncSettingsUI(settings) {
+      const masterPct = Math.round(settings.masterVolume * 100);
+      const sfxPct = Math.round(settings.sfxVolume * 100);
+      const vfxPct = Math.round(settings.vfxIntensity * 100);
+
+      if (this.el.settingMasterVol) this.el.settingMasterVol.value = String(masterPct);
+      if (this.el.settingMasterVolVal) this.el.settingMasterVolVal.textContent = `${masterPct}%`;
+      if (this.el.settingSfxVol) this.el.settingSfxVol.value = String(sfxPct);
+      if (this.el.settingSfxVolVal) this.el.settingSfxVolVal.textContent = `${sfxPct}%`;
+      if (this.el.settingVfx) this.el.settingVfx.value = String(vfxPct);
+      if (this.el.settingVfxVal) this.el.settingVfxVal.textContent = `${vfxPct}%`;
+
+      if (this.el.settingShake) this.el.settingShake.checked = Boolean(settings.screenShake);
+      if (this.el.settingReducedMotion) {
+        this.el.settingReducedMotion.checked = Boolean(settings.reducedMotion);
+      }
+      if (this.el.settingHighContrast) {
+        this.el.settingHighContrast.checked = Boolean(settings.highContrastHud);
+      }
+
+      if (this.el.appShell) {
+        this.el.appShell.classList.toggle("is-reduced-motion", Boolean(settings.reducedMotion));
+        this.el.appShell.classList.toggle("is-high-contrast", Boolean(settings.highContrastHud));
+      }
+
+      this.clearListeningHighlight();
+      for (const [action, btn] of Object.entries(this.el.keybindButtons)) {
+        if (btn && settings.keyBindings && settings.keyBindings[action]) {
+          btn.textContent = SettingsManager.formatKeyCode(settings.keyBindings[action]);
+        }
+      }
+      if (this.el.keybindStatus) {
+        this.el.keybindStatus.textContent = "Click any control to rebind (Esc cancels)";
+      }
+
+      this.syncAudioControls(settings.muted, settings.masterVolume);
     }
 
     renderLevelCards(selectedIndex) {
@@ -2619,6 +3088,7 @@
 
       if (state === GAME_STATES.PLAYING) {
         this.closeLevelSelect();
+        this.closeSettings();
       }
 
       const isPlaying = state === GAME_STATES.PLAYING;
@@ -2786,6 +3256,7 @@
 
       this.tracks = LEVELS.map((lvl) => new NeonTrack(lvl));
       this.car = new NeonCar(this.getActiveTrack());
+      this.settings = new SettingsManager();
       this.input = new InputController();
       this.audio = new ProceduralAudioEngine();
 
@@ -2818,9 +3289,12 @@
       // Pre-allocated car callbacks (zero per-frame allocation)
       this.carCallbacks = {
         onWallImpact: (ix, iy) => {
-          this.sim.screenShake = Math.max(this.sim.screenShake, 0.14);
+          if (this.settings.data.screenShake && !this.settings.data.reducedMotion) {
+            this.sim.screenShake = Math.max(this.sim.screenShake, 0.14);
+          }
           this.audio.playWallHit();
-          for (let i = 0; i < 8; i += 1) {
+          const count = this.getScaledEffectCount(8);
+          for (let i = 0; i < count; i += 1) {
             const ang = Math.random() * Math.PI * 2;
             const spd = 60 + Math.random() * 140;
             this.spawnParticle(
@@ -2868,23 +3342,70 @@
           this.audio.playMenuClick();
         },
         onToggleMute: () => {
-          this.audio.toggleMute();
-          this.hud.syncAudioControls(this.audio.muted, this.audio.volume);
+          this.audio.unlock();
+          this.settings.update({ muted: !this.settings.data.muted });
         },
         onVolumeChange: (vol) => {
-          this.audio.setVolume(vol);
-          this.hud.syncAudioControls(this.audio.muted, this.audio.volume);
+          this.audio.unlock();
+          const clamped = clamp(vol, 0, 1);
+          this.settings.update({
+            masterVolume: clamped,
+            muted: clamped > 0 ? false : this.settings.data.muted,
+          });
+        },
+        onSfxVolumeChange: (vol) => {
+          this.audio.unlock();
+          this.settings.update({ sfxVolume: clamp(vol, 0, 1) });
+        },
+        onVfxChange: (vfx) => {
+          this.settings.update({ vfxIntensity: clamp(vfx, 0, 1) });
+        },
+        onToggleShake: (enabled) => {
+          this.settings.update({ screenShake: Boolean(enabled) });
+          if (!enabled) this.sim.screenShake = 0;
+        },
+        onToggleReducedMotion: (enabled) => {
+          this.settings.update({ reducedMotion: Boolean(enabled) });
+          if (enabled) {
+            this.sim.screenShake = 0;
+            this.sim.collisionFlash = 0;
+          }
+        },
+        onToggleHighContrast: (enabled) => {
+          this.settings.update({ highContrastHud: Boolean(enabled) });
+        },
+        onStartRebind: (action) => {
+          this.input.startListening(
+            action,
+            (boundAction, code) => {
+              this.settings.setKeyBinding(boundAction, code);
+            },
+            () => {
+              this.hud.syncSettingsUI(this.settings.data);
+            }
+          );
+        },
+        onCancelRebind: () => {
+          this.input.cancelListening();
+        },
+        onResetSettings: () => {
+          this.settings.resetDefaults();
         },
       });
 
-      this.hud.syncAudioControls(this.audio.muted, this.audio.volume);
+      this.settings.subscribe((data) => this.applySettings(data));
+      this.applySettings(this.settings.data);
 
       this.input.onMuteToggle = () => {
-        this.audio.toggleMute();
-        this.hud.syncAudioControls(this.audio.muted, this.audio.volume);
+        this.audio.unlock();
+        this.settings.update({ muted: !this.settings.data.muted });
       };
 
       this.input.onCloseModal = () => {
+        if (this.hud.settingsOpen) {
+          this.hud.closeSettings();
+          return true;
+        }
         if (this.hud.levelsOpen) {
           this.hud.closeLevelSelect();
           return true;
@@ -3063,7 +3584,27 @@
       return this.stateMachine.transition(nextState);
     }
 
+    applySettings(settings) {
+      this.audio.applySettings(settings);
+      this.input.setBindings(settings.keyBindings);
+      this.renderer.setVisualSettings(settings);
+      this.hud.syncSettingsUI(settings);
+      if (!settings.screenShake || settings.reducedMotion) {
+        this.sim.screenShake = 0;
+      }
+      if (settings.reducedMotion) {
+        this.sim.collisionFlash = 0;
+      }
+    }
+
+    getScaledEffectCount(baseCount) {
+      const scale = this.renderer.getEffectiveVfx();
+      if (scale <= 0.04) return 0;
+      return Math.max(1, Math.round(baseCount * scale));
+    }
+
     spawnParticle(x, y, vx, vy, rgb, size, life) {
+      if (this.renderer.getEffectiveVfx() <= 0.04) return;
       if (this.sim.particles.length >= 240) {
         const reused = this.sim.particles.shift();
         reused.x = x;
@@ -3092,6 +3633,7 @@
     }
 
     spawnRing(x, y, rgb, maxRadius) {
+      if (this.renderer.getEffectiveVfx() <= 0.04) return;
       this.sim.rings.push({
         x,
         y,
@@ -3255,16 +3797,21 @@
           if (this.car.invulnTimer <= 0) {
             this.sim.lives -= 1;
             this.car.invulnTimer = 1.4;
-            this.sim.screenShake = 0.42;
-            this.sim.collisionFlash = 0.9;
+            if (this.settings.data.screenShake && !this.settings.data.reducedMotion) {
+              this.sim.screenShake = 0.42;
+            }
+            if (!this.settings.data.reducedMotion && this.settings.data.vfxIntensity > 0.04) {
+              this.sim.collisionFlash = 0.9;
+            }
             this.hud.triggerLivesPulse();
             this.audio.playBlockerHit();
 
             this.spawnRing(this.car.x, this.car.y, "255, 42, 133", 68);
             this.spawnPopup(this.car.x, this.car.y, "BLOCKER HIT  -1 LIFE", "255, 77, 148");
 
-            for (let p = 0; p < 16; p += 1) {
-              const ang = (p / 16) * Math.PI * 2;
+            const sparkCount = this.getScaledEffectCount(16);
+            for (let p = 0; p < sparkCount; p += 1) {
+              const ang = (p / Math.max(1, sparkCount)) * Math.PI * 2;
               const spd = 90 + Math.random() * 160;
               this.spawnParticle(
                 this.car.x,
@@ -3393,8 +3940,9 @@
             "0, 245, 255"
           );
 
-          for (let p = 0; p < 14; p += 1) {
-            const ang = (p / 14) * Math.PI * 2;
+          const burstCount = this.getScaledEffectCount(14);
+          for (let p = 0; p < burstCount; p += 1) {
+            const ang = (p / Math.max(1, burstCount)) * Math.PI * 2;
             const spd = 70 + Math.random() * 110;
             this.spawnParticle(
               orb.x,

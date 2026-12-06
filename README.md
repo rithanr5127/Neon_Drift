@@ -30,6 +30,15 @@ Built purely with the browser **Web Audio API** (zero audio files or external de
 - Procedural SFX for energy core pickups, wall scrapes, blocker impacts, UI clicks, and win/loss cues
 - HUD Mute toggle (`Sound On` / `Muted`) and Volume slider with browser autoplay-restriction handling
 
+### Settings & Accessibility
+Accessible from both the **Main Menu** and the **Pause Menu** (`Settings`), with preferences saved locally in `localStorage`:
+- **Audio**: Independent Master Volume and Sound Effects (SFX) Volume sliders
+- **Visual Effects Intensity**: Adjustable `0%–100%` particle, glow, and vignette scaling
+- **Screen Shake**: Toggle camera shake on wall and blocker impacts
+- **Reduced Motion Mode**: Disables shake, strobe/flash effects, menu camera orbit, and UI transitions (also auto-detects OS `prefers-reduced-motion`)
+- **High-Contrast HUD Mode**: High-opacity dark panels, solid crisp borders, and high-visibility telemetry colors
+- **Keyboard Control Remapping**: Rebind Accelerate, Brake, Steer Left/Right, Nitro Boost, Pause, and Quick Restart with conflict swapping and Reset Defaults
+
 ### Mobile Touch Controls
 On touchscreens and mobile/tablet viewports, on-screen Pointer Event controls appear during gameplay:
 - **Left Cluster**: `LEFT` and `RIGHT` virtual steering pads
