@@ -71,6 +71,14 @@ Supports standard browser Gamepad API controllers simultaneously with keyboard a
 - **`Start` / `Menu`**: Pause or Resume
 - **`Back` / `Select` / `Y`**: Restart Active Level
 
+### Dynamic Multi-Layer Track Environment
+Every circuit features a 5-layer depth environment kept strictly separated from collision geometry so track rails stay crisp:
+- **Layer 0 (Parallax Horizon)**: Distant megastructure towers scrolling with camera parallax depth and rooftop beacons
+- **Layer 1 (Sub-Deck Grid & Light Panels)**: Animated shoulder light bars (`chevron`, `equalizer`, `wave`, and `conduit` motifs per track)
+- **Layer 2 (2.5D Futuristic Architecture)**: Extruded rooftop structures unique to each sector (Training hangars/pylons, Cyber towers/helipads, Helix spires/arrays, Reactor silos/capacitors)
+- **Layer 3 & 4 (Track Rails & Gameplay Plane)**: Clear outer/inner neon track boundaries, gameplay cores, blockers, and drift particles
+- **Layer 5 (Holograms & Neon Ads)**: Floating wireframe holograms and animated marquee roadside billboards tailored per circuit (`DRIFT // LAB`, `NEON CORP`, `HELIX SYNC`, `OVERDRIVE`)
+
 ## Levels & Objectives
 
 ### Level 01 — DRIFT TRAINING

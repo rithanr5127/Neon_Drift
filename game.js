@@ -1539,6 +1539,14 @@
 
       this.buildGeometry(levelConfig.controlPoints);
       this.buildCachedPaths();
+      this.decor = {
+        skyTowers: [],
+        lightPanels: [],
+        buildings: [],
+        billboards: [],
+        holograms: [],
+      };
+      this.buildEnvironmentDecor();
     }
 
     catmullRom(p0, p1, p2, p3, t) {
@@ -1931,6 +1939,214 @@
 
       out.dist = Math.sqrt(bestDistSq);
       return out;
+    }
+
+    /**
+     * Generates deterministic off-track environmental props across visual depth layers.
+     * Kept separate from track boundary and obstacle collision geometry.
+     */
+    buildEnvironmentDecor() {
+      const level = this.level;
+      const env = level.environment || "neon";
+      const n = this.points.length;
+      let seed = (level.index + 1) * 7919 + 104729;
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+
+      const occupied = [];
+      const isOffTrackAndFree = (x, y, trackClearance, radius) => {
+        const hit = this.findClosestPoint(x, y, -1);
+        if (!hit || hit.dist < this.roadHalfWidth + trackClearance) {
+          return false;
+        }
+        for (let i = 0; i < occupied.length; i += 1) {
+          const item = occupied[i];
+          const minSep = item.r + radius;
+          const dx = x - item.x;
+          const dy = y - item.y;
+          if (dx * dx + dy * dy < minSep * minSep) {
+            return false;
+          }
+        }
+        return true;
+      };
+
+      // Layer 0: Deep Parallax Megastructures
+      const skyCount = level.singleScreen ? 16 : 26;
+      const padX = level.singleScreen ? 460 : 780;
+      const padY = level.singleScreen ? 360 : 720;
+      const spanW = this.bounds.width + padX * 2;
+      const spanH = this.bounds.height + padY * 2;
+      for (let i = 0; i < skyCount; i += 1) {
+        const sx = this.bounds.minX - padX + rand() * spanW;
+        const sy = this.bounds.minY - padY + rand() * spanH;
+        this.decor.skyTowers.push({
+          x: sx,
+          y: sy,
+          w: 75 + rand() * 115,
+          h: 75 + rand() * 115,
+          rot: (rand() - 0.5) * 0.35,
+          beaconPhase: rand() * Math.PI * 2,
+          windowCols: 3 + Math.floor(rand() * 3),
+          windowRows: 3 + Math.floor(rand() * 3),
+          accentColor: i % 2 === 0 ? level.accentPrimary : level.accentSecondary,
+        });
+      }
+
+      // Layer 1: Animated Roadside Light Panels (recessed along outer/inner shoulders)
+      const panelStep = level.singleScreen ? 12 : 11;
+      const panelStyle =
+        env === "training"
+          ? "chevron"
+          : env === "helix"
+            ? "wave"
+            : env === "reactor"
+              ? "conduit"
+              : "equalizer";
+      for (let i = 4; i < n - 3; i += panelStep) {
+        const pt = this.points[i];
+        const side = Math.floor(i / panelStep) % 2 === 0 ? 1 : -1;
+        const offset = this.roadHalfWidth + 24;
+        const px = pt.x + pt.nx * offset * side;
+        const py = pt.y + pt.ny * offset * side;
+        const hit = this.findClosestPoint(px, py, -1);
+        if (!hit || hit.dist < this.roadHalfWidth + 16) continue;
+        this.decor.lightPanels.push({
+          x: px,
+          y: py,
+          angle: Math.atan2(pt.ty, pt.tx) + (side < 0 ? Math.PI : 0),
+          len: 44,
+          thick: 11,
+          style: panelStyle,
+          phase: i * 0.45,
+          colorPrimary: side > 0 ? level.accentPrimary : level.accentSecondary,
+          colorSecondary: level.driftAccent,
+        });
+      }
+
+      // Layer 2: Futuristic Buildings & Environmental Structures
+      const slogansByEnv = {
+        training: ["DRIFT // LAB", "APEX LINE", "NITRO 100%", "G0051 // 01"],
+        neon: ["NEON CORP", "CYBER TURBO", "HYPER DRIFT", "SYNTH 2099", "SECTOR // 02"],
+        helix: ["HELIX SYNC", "PLASMA FLOW", "VECTOR PRO", "MAG // TRACE", "SECTOR // 03"],
+        reactor: ["OVERDRIVE", "REACTOR 04", "CORE // MAX", "VOLT 9000", "FUSION APEX"],
+      };
+      const holoTypesByEnv = {
+        training: ["ring", "cube"],
+        neon: ["prism", "ring"],
+        helix: ["helix", "prism"],
+        reactor: ["reactor", "helix"],
+      };
+
+      const bArchetypes =
+        env === "training"
+          ? ["hangar", "pylon"]
+          : env === "helix"
+            ? ["spire", "array"]
+            : env === "reactor"
+              ? ["silo", "capacitor"]
+              : ["tower", "helipad"];
+
+      const placeShoulderProp = (baseIdx, preferredSide, distOut, trackClearance, radius) => {
+        const shifts = [0, 2, -2, 4];
+        const sides = [preferredSide, -preferredSide];
+        for (let s = 0; s < shifts.length; s += 1) {
+          const pt = this.points[(baseIdx + shifts[s] + n) % n];
+          for (let sd = 0; sd < sides.length; sd += 1) {
+            const side = sides[sd];
+            const px = pt.x + pt.nx * distOut * side;
+            const py = pt.y + pt.ny * distOut * side;
+            if (isOffTrackAndFree(px, py, trackClearance, radius)) {
+              return { pt, side, x: px, y: py };
+            }
+          }
+        }
+        return null;
+      };
+
+      // Layer 5A: Animated Roadside Neon Advertisements
+      const adSlogans = slogansByEnv[env] || slogansByEnv.neon;
+      const billboardCount = level.singleScreen ? 4 : 9;
+      const adStride = Math.max(8, Math.floor(n / billboardCount));
+      for (let i = 0; i < billboardCount; i += 1) {
+        const idx = (i * adStride + 9) % n;
+        const spot = placeShoulderProp(idx, i % 2 === 0 ? -1 : 1, this.roadHalfWidth + 52, 34, 36);
+        if (!spot) continue;
+
+        occupied.push({ x: spot.x, y: spot.y, r: 36 });
+        this.decor.billboards.push({
+          x: spot.x,
+          y: spot.y,
+          angle: Math.atan2(spot.pt.ty, spot.pt.tx) + (spot.side < 0 ? 0 : Math.PI),
+          halfW: 34,
+          halfH: 13,
+          side: spot.side,
+          text: adSlogans[i % adSlogans.length],
+          primaryColor: i % 2 === 0 ? level.accentPrimary : level.driftAccent,
+          secondaryColor: level.accentSecondary,
+          phase: i * 1.1,
+        });
+      }
+
+      // Layer 5B: Decorative Holographic Objects
+      const holoKinds = holoTypesByEnv[env] || holoTypesByEnv.neon;
+      const holoCount = level.singleScreen ? 5 : 10;
+      const holoStride = Math.max(7, Math.floor(n / holoCount));
+      for (let i = 0; i < holoCount; i += 1) {
+        const idx = (i * holoStride + Math.floor(holoStride * 0.5)) % n;
+        const spot = placeShoulderProp(idx, i % 2 === 0 ? 1 : -1, this.roadHalfWidth + 46, 26, 26);
+        if (!spot) continue;
+
+        occupied.push({ x: spot.x, y: spot.y, r: 26 });
+        this.decor.holograms.push({
+          x: spot.x,
+          y: spot.y,
+          radius: 17 + (i % 3) * 3,
+          kind: holoKinds[i % holoKinds.length],
+          color: i % 2 === 0 ? level.accentPrimary : level.accentSecondary,
+          altColor: level.driftAccent,
+          phase: i * 0.9,
+        });
+      }
+
+      // Layer 2: Futuristic Buildings & Environmental Structures
+      const buildingTarget = level.singleScreen ? 16 : 30;
+      let attempts = 0;
+      while (this.decor.buildings.length < buildingTarget && attempts < 240) {
+        attempts += 1;
+        const ptIdx = Math.floor(rand() * n);
+        const pt = this.points[ptIdx];
+        const side = rand() < 0.72 ? -1 : 1;
+        const w = 52 + rand() * 58;
+        const h = 48 + rand() * 56;
+        const radius = Math.hypot(w * 0.5, h * 0.5);
+        const distOut = this.roadHalfWidth + radius + 54 + rand() * (level.singleScreen ? 85 : 175);
+        const bx = pt.x + pt.nx * distOut * side;
+        const by = pt.y + pt.ny * distOut * side;
+
+        if (!isOffTrackAndFree(bx, by, radius + 34, radius + 14)) continue;
+
+        occupied.push({ x: bx, y: by, r: radius + 14 });
+        this.decor.buildings.push({
+          x: bx,
+          y: by,
+          w,
+          h,
+          heightFactor: 0.045 + rand() * 0.045,
+          angle: Math.atan2(pt.ty, pt.tx) + (rand() < 0.5 ? 0 : Math.PI * 0.5),
+          archetype: bArchetypes[this.decor.buildings.length % bArchetypes.length],
+          accentColor:
+            this.decor.buildings.length % 2 === 0
+              ? level.accentPrimary
+              : level.accentSecondary,
+          secondaryColor: level.driftAccent,
+          phase: rand() * Math.PI * 2,
+          winRows: 2 + Math.floor(rand() * 3),
+          winCols: 2 + Math.floor(rand() * 3),
+        });
+      }
     }
   }
 
@@ -2349,7 +2565,13 @@
       ctx.scale(this.camera.zoom, this.camera.zoom);
       ctx.translate(-this.camera.x, -this.camera.y);
 
+      const envTime = this.visualSettings.reducedMotion ? 0 : sim.visualTime;
+
+      // Multi-layer depth stack keeping track geometry & collisions crisp
+      this.drawParallaxSkyLayer(ctx, level, envTime);
       this.drawWorldGrid(ctx, w, h, level);
+      this.drawGroundLightPanels(ctx, level, envTime);
+      this.drawRoadsideBuildings(ctx, level, envTime);
       this.drawTrack(ctx, level);
       this.drawTireMarks(ctx, sim.tireMarks);
       this.drawCollectibles(ctx, sim.collectibles, sim.visualTime);
@@ -2358,6 +2580,8 @@
       this.drawParticles(ctx, sim.particles);
       this.drawCar(ctx, car, level, sim.visualTime);
       this.drawPopups(ctx, sim.popups);
+      this.drawRoadsideHolograms(ctx, level, envTime);
+      this.drawRoadsideBillboards(ctx, level, envTime);
 
       ctx.restore();
 
@@ -2521,6 +2745,392 @@
       ctx.shadowColor = level.accentSecondary;
       if (this.track.innerPath) ctx.stroke(this.track.innerPath);
 
+      ctx.restore();
+    }
+
+    drawParallaxSkyLayer(ctx, level, time) {
+      const decor = this.track.decor;
+      if (!decor || decor.skyTowers.length === 0) return;
+
+      const vfxScale = this.getEffectiveVfx();
+      const parallaxMult = this.visualSettings.reducedMotion ? 0 : 0.16;
+      const shiftX = this.camera.x * parallaxMult;
+      const shiftY = this.camera.y * parallaxMult;
+
+      ctx.save();
+      ctx.translate(shiftX, shiftY);
+      const towers = decor.skyTowers;
+      for (let i = 0; i < towers.length; i += 1) {
+        const t = towers[i];
+        ctx.save();
+        ctx.translate(t.x, t.y);
+        ctx.rotate(t.rot);
+
+        ctx.fillStyle = "rgba(8, 12, 28, 0.72)";
+        ctx.strokeStyle = "rgba(120, 160, 255, 0.12)";
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(-t.w * 0.5, -t.h * 0.5, t.w, t.h);
+        ctx.strokeRect(-t.w * 0.5, -t.h * 0.5, t.w, t.h);
+
+        // Distant faint window nodes + rooftop beacon
+        if (vfxScale > 0.08) {
+          const pulse = 0.18 + 0.12 * Math.sin(time * 2.1 + t.beaconPhase);
+          ctx.fillStyle = t.accentColor;
+          ctx.globalAlpha = pulse * vfxScale;
+          const cellW = t.w / (t.windowCols + 1);
+          const cellH = t.h / (t.windowRows + 1);
+          for (let r = 1; r <= t.windowRows; r += 1) {
+            for (let c = 1; c <= t.windowCols; c += 1) {
+              if ((r + c + i) % 2 === 0) {
+                ctx.fillRect(
+                  -t.w * 0.5 + c * cellW - 3,
+                  -t.h * 0.5 + r * cellH - 2,
+                  6,
+                  4
+                );
+              }
+            }
+          }
+          ctx.globalAlpha = (0.28 + 0.25 * Math.sin(time * 3.4 + t.beaconPhase)) * vfxScale;
+          ctx.beginPath();
+          ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    drawGroundLightPanels(ctx, level, time) {
+      const decor = this.track.decor;
+      if (!decor || decor.lightPanels.length === 0) return;
+
+      const vfxScale = this.getEffectiveVfx();
+      const hiContrast = this.visualSettings.highContrastHud;
+      const panels = decor.lightPanels;
+
+      ctx.save();
+      for (let i = 0; i < panels.length; i += 1) {
+        const p = panels[i];
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+
+        // Sub-surface housing
+        ctx.fillStyle = "rgba(6, 10, 24, 0.9)";
+        ctx.strokeStyle = hiContrast
+          ? "rgba(0, 255, 255, 0.55)"
+          : "rgba(130, 180, 255, 0.25)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(-p.len * 0.5, -p.thick * 0.5, p.len, p.thick, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        // 4 animated segments synced to track aesthetic
+        const segCount = 4;
+        const segW = (p.len - 10) / segCount;
+        const activeIdx = Math.floor((time * 4.2 + p.phase) % segCount);
+
+        for (let s = 0; s < segCount; s += 1) {
+          const sx = -p.len * 0.5 + 5 + s * segW;
+          let lit = 0.22;
+          if (p.style === "chevron") {
+            lit = s === activeIdx ? 0.95 : s === (activeIdx + segCount - 1) % segCount ? 0.5 : 0.16;
+          } else if (p.style === "equalizer") {
+            const bar = 0.5 + 0.5 * Math.sin(time * 6.5 + p.phase + s * 1.1);
+            lit = 0.2 + bar * 0.75;
+          } else if (p.style === "wave") {
+            const wave = 0.5 + 0.5 * Math.sin(time * 5.0 - p.phase + s * 1.4);
+            lit = 0.18 + wave * 0.8;
+          } else {
+            // Reactor conduit surge
+            const surge = Math.abs(Math.sin(time * 7.2 + p.phase + s * 0.9));
+            lit = surge > 0.72 ? 0.98 : 0.2;
+          }
+
+          ctx.globalAlpha = clamp(lit * (0.35 + 0.65 * vfxScale), 0.12, 0.95);
+          ctx.fillStyle = s % 2 === 0 ? p.colorPrimary : p.colorSecondary;
+          ctx.fillRect(sx + 1, -p.thick * 0.5 + 2.5, Math.max(2, segW - 2), p.thick - 5);
+        }
+
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    drawRoadsideBuildings(ctx, level, time) {
+      const decor = this.track.decor;
+      if (!decor || decor.buildings.length === 0) return;
+
+      const vfxScale = this.getEffectiveVfx();
+      const hiContrast = this.visualSettings.highContrastHud;
+      const buildings = decor.buildings;
+      const parallaxMult = this.visualSettings.reducedMotion ? 0 : 1;
+
+      ctx.save();
+      for (let i = 0; i < buildings.length; i += 1) {
+        const b = buildings[i];
+        const hw = b.w * 0.5;
+        const hh = b.h * 0.5;
+
+        // 2.5D top extrusion offset away from camera center
+        const roofShiftX = clamp((b.x - this.camera.x) * b.heightFactor * parallaxMult, -26, 26);
+        const roofShiftY = clamp((b.y - this.camera.y) * b.heightFactor * parallaxMult, -26, 26);
+
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(b.angle);
+
+        // Foot shadow & base platform
+        ctx.fillStyle = "rgba(4, 6, 16, 0.92)";
+        ctx.strokeStyle = hiContrast
+          ? "rgba(255, 255, 255, 0.4)"
+          : "rgba(95, 130, 210, 0.25)";
+        ctx.lineWidth = 1.5;
+
+        if (b.archetype === "silo" || b.archetype === "capacitor") {
+          const rad = Math.min(hw, hh);
+          ctx.beginPath();
+          ctx.arc(0, 0, rad, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Roof extrusion shifted in world space (inverse-rotated into local)
+          const cosA = Math.cos(-b.angle);
+          const sinA = Math.sin(-b.angle);
+          const lx = roofShiftX * cosA - roofShiftY * sinA;
+          const ly = roofShiftX * sinA + roofShiftY * cosA;
+
+          ctx.fillStyle = "#120c24";
+          ctx.strokeStyle = b.accentColor;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(lx, ly, rad * 0.78, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          // Rotating core ring
+          ctx.save();
+          ctx.translate(lx, ly);
+          ctx.rotate(time * (b.archetype === "capacitor" ? 1.8 : -1.1) + b.phase);
+          ctx.strokeStyle = b.secondaryColor;
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([7, 5]);
+          ctx.beginPath();
+          ctx.arc(0, 0, rad * 0.45, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        } else {
+          ctx.fillRect(-hw, -hh, b.w, b.h);
+          ctx.strokeRect(-hw, -hh, b.w, b.h);
+
+          // Local extrusion shift for 2.5D skyscraper/hangar depth
+          const cosA = Math.cos(-b.angle);
+          const sinA = Math.sin(-b.angle);
+          const lx = roofShiftX * cosA - roofShiftY * sinA;
+          const ly = roofShiftX * sinA + roofShiftY * cosA;
+          const rw = b.w * 0.76;
+          const rh = b.h * 0.76;
+
+          // Connecting perspective wall ribs
+          ctx.strokeStyle = "rgba(120, 175, 255, 0.16)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(-hw, -hh);
+          ctx.lineTo(lx - rw * 0.5, ly - rh * 0.5);
+          ctx.moveTo(hw, -hh);
+          ctx.lineTo(lx + rw * 0.5, ly - rh * 0.5);
+          ctx.moveTo(hw, hh);
+          ctx.lineTo(lx + rw * 0.5, ly + rh * 0.5);
+          ctx.moveTo(-hw, hh);
+          ctx.lineTo(lx - rw * 0.5, ly + rh * 0.5);
+          ctx.stroke();
+
+          // Upper roof deck
+          ctx.fillStyle = "#0d132b";
+          ctx.strokeStyle = b.accentColor;
+          ctx.lineWidth = 2;
+          ctx.fillRect(lx - rw * 0.5, ly - rh * 0.5, rw, rh);
+          ctx.strokeRect(lx - rw * 0.5, ly - rh * 0.5, rw, rh);
+
+          // Roof details by level archetype
+          if (b.archetype === "helipad") {
+            ctx.strokeStyle = b.secondaryColor;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.arc(lx, ly, Math.min(rw, rh) * 0.28, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (b.archetype === "spire" || b.archetype === "array") {
+            ctx.strokeStyle = b.secondaryColor;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(lx - rw * 0.35, ly - rh * 0.35);
+            ctx.lineTo(lx + rw * 0.35, ly + rh * 0.35);
+            ctx.moveTo(lx + rw * 0.35, ly - rh * 0.35);
+            ctx.lineTo(lx - rw * 0.35, ly + rh * 0.35);
+            ctx.stroke();
+          } else {
+            // Lit window/solar deck cells
+            const glowAlpha = (0.3 + 0.25 * Math.sin(time * 2.5 + b.phase)) * Math.max(0.25, vfxScale);
+            ctx.fillStyle = b.accentColor;
+            ctx.globalAlpha = glowAlpha;
+            const cw = rw / (b.winCols + 1);
+            const ch = rh / (b.winRows + 1);
+            for (let r = 1; r <= b.winRows; r += 1) {
+              for (let c = 1; c <= b.winCols; c += 1) {
+                ctx.fillRect(lx - rw * 0.5 + c * cw - 3, ly - rh * 0.5 + r * ch - 2, 6, 4);
+              }
+            }
+            ctx.globalAlpha = 1;
+          }
+        }
+
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    drawRoadsideHolograms(ctx, level, time) {
+      const decor = this.track.decor;
+      if (!decor || decor.holograms.length === 0) return;
+
+      const vfxScale = this.getEffectiveVfx();
+      const holos = decor.holograms;
+
+      ctx.save();
+      for (let i = 0; i < holos.length; i += 1) {
+        const h = holos[i];
+        const bob = Math.sin(time * 2.6 + h.phase) * 3.5;
+        const alpha = (0.45 + 0.2 * Math.sin(time * 4.0 + h.phase)) * Math.max(0.35, vfxScale);
+
+        ctx.save();
+        ctx.translate(h.x, h.y);
+
+        // Emitter projector pad on the ground
+        ctx.fillStyle = "rgba(8, 14, 30, 0.9)";
+        ctx.strokeStyle = h.color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, h.radius * 0.65, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Floating holographic wireframe projection
+        ctx.translate(0, -6 + bob);
+        ctx.globalAlpha = clamp(alpha, 0.25, 0.85);
+        ctx.strokeStyle = h.color;
+        ctx.lineWidth = 1.6;
+
+        if (h.kind === "ring" || h.kind === "reactor") {
+          ctx.save();
+          ctx.rotate(time * 1.4 + h.phase);
+          ctx.beginPath();
+          ctx.arc(0, 0, h.radius * 0.9, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = h.altColor;
+          ctx.setLineDash([6, 5]);
+          ctx.beginPath();
+          ctx.arc(0, 0, h.radius * 0.56, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        } else if (h.kind === "helix") {
+          ctx.save();
+          ctx.rotate(time * 1.6 + h.phase);
+          for (let d = 0; d < 2; d += 1) {
+            ctx.rotate(Math.PI * 0.5);
+            ctx.strokeStyle = d === 0 ? h.color : h.altColor;
+            ctx.beginPath();
+            ctx.moveTo(-h.radius * 0.85, 0);
+            ctx.lineTo(0, -h.radius * 0.42);
+            ctx.lineTo(h.radius * 0.85, 0);
+            ctx.lineTo(0, h.radius * 0.42);
+            ctx.closePath();
+            ctx.stroke();
+          }
+          ctx.restore();
+        } else {
+          // Rotating hologram prism / cube
+          ctx.save();
+          ctx.rotate(time * 1.2 + h.phase);
+          const s = h.radius * 0.72;
+          ctx.strokeRect(-s, -s, s * 2, s * 2);
+          ctx.rotate(Math.PI * 0.25);
+          ctx.strokeStyle = h.altColor;
+          ctx.strokeRect(-s * 0.75, -s * 0.75, s * 1.5, s * 1.5);
+          ctx.restore();
+        }
+
+        // Subtle scanline sweep across hologram
+        ctx.globalAlpha = 0.22;
+        ctx.fillStyle = h.color;
+        const scanY = Math.sin(time * 5 + h.phase) * h.radius * 0.6;
+        ctx.fillRect(-h.radius * 0.8, scanY, h.radius * 1.6, 2);
+
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    drawRoadsideBillboards(ctx, level, time) {
+      const decor = this.track.decor;
+      if (!decor || decor.billboards.length === 0) return;
+
+      const vfxScale = this.getEffectiveVfx();
+      const hiContrast = this.visualSettings.highContrastHud;
+      const ads = decor.billboards;
+
+      ctx.save();
+      for (let i = 0; i < ads.length; i += 1) {
+        const ad = ads[i];
+        const flicker = this.visualSettings.reducedMotion
+          ? 1
+          : Math.sin(time * 11 + ad.phase) > -0.92
+            ? 1
+            : 0.55;
+
+        ctx.save();
+        ctx.translate(ad.x, ad.y);
+        ctx.rotate(ad.angle);
+
+        // Support pylons anchored clear of the barrier
+        ctx.fillStyle = "#182442";
+        ctx.fillRect(-ad.halfW + 6, -ad.halfH - 5, 5, ad.halfH * 2 + 10);
+        ctx.fillRect(ad.halfW - 11, -ad.halfH - 5, 5, ad.halfH * 2 + 10);
+
+        // Neon billboard cabinet
+        ctx.fillStyle = "rgba(6, 10, 24, 0.94)";
+        ctx.strokeStyle = hiContrast ? "#00ffff" : ad.primaryColor;
+        ctx.lineWidth = hiContrast ? 2.5 : 2;
+        if (!hiContrast && vfxScale > 0.05) {
+          ctx.shadowBlur = 9 * vfxScale;
+          ctx.shadowColor = ad.primaryColor;
+        }
+        ctx.beginPath();
+        ctx.roundRect(-ad.halfW, -ad.halfH, ad.halfW * 2, ad.halfH * 2, 4);
+        ctx.fill();
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // Animated marquee accent bar
+        const sweep = ((time * 28 + ad.phase * 15) % (ad.halfW * 2 - 12));
+        ctx.fillStyle = ad.secondaryColor;
+        ctx.globalAlpha = 0.55 * flicker;
+        ctx.fillRect(-ad.halfW + 4 + sweep, -ad.halfH + 2, 10, 2);
+        ctx.fillRect(ad.halfW - 14 - sweep, ad.halfH - 4, 10, 2);
+
+        // Neon advertisement typography
+        ctx.globalAlpha = 0.92 * flicker;
+        ctx.fillStyle = hiContrast ? "#ffffff" : ad.primaryColor;
+        ctx.font = "bold 9px monospace";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(ad.text, 0, 0.5);
+
+        ctx.restore();
+      }
       ctx.restore();
     }
 
