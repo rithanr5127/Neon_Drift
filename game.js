@@ -11,7 +11,11 @@
     LEVEL_COMPLETE: "LEVEL_COMPLETE",
     WIN: "WIN",
     GAME_OVER: "GAME_OVER",
+    REPLAY: "REPLAY",
   });
+
+  const REPLAY_SPEEDS = Object.freeze([0.5, 1.0, 1.5, 2.0]);
+  const REPLAY_CAMERAS = Object.freeze(["auto", "chase", "trackside"]);
 
   /**
    * Selectable game modes. Campaign preserves original progressive gameplay unchanged.
@@ -1490,6 +1494,219 @@
         this.save();
       }
       return { mission, firstTime };
+    }
+  }
+
+  /**
+   * Compact local race replay recorder & manager with capped storage
+   * (max 5 replays, 15Hz quantized telemetry frames, peak highlights).
+   */
+  class ReplayManager {
+    constructor() {
+      this.storageKey = "neonDriftReplays";
+      this.maxReplays = 5;
+      this.maxFramesPerReplay = 1800;
+      this.replays = [];
+      this._seq = 1;
+      this.load();
+    }
+
+    load() {
+      try {
+        if (typeof localStorage === "undefined") return;
+        const raw = localStorage.getItem(this.storageKey);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return;
+        const valid = [];
+        for (const item of parsed) {
+          if (
+            item &&
+            typeof item === "object" &&
+            typeof item.id === "string" &&
+            Array.isArray(item.frames) &&
+            item.frames.length >= 2
+          ) {
+            valid.push({
+              id: item.id,
+              levelIndex: clamp(Number(item.levelIndex) || 0, 0, LEVELS.length - 1),
+              levelCode: String(item.levelCode || "01"),
+              levelName: String(item.levelName || "DRIFT TRAINING"),
+              modeId: String(item.modeId || "campaign"),
+              duration: Math.max(0.1, Number(item.duration) || 0.1),
+              score: Math.max(0, Math.round(Number(item.score) || 0)),
+              cores: Math.max(0, Math.round(Number(item.cores) || 0)),
+              createdAt: Number(item.createdAt) || Date.now(),
+              highlights: Array.isArray(item.highlights) ? item.highlights.slice(0, 10) : [],
+              frames: item.frames,
+            });
+          }
+          if (valid.length >= this.maxReplays) break;
+        }
+        this.replays = valid;
+      } catch (_) {
+        this.replays = [];
+      }
+    }
+
+    save() {
+      try {
+        if (typeof localStorage === "undefined") return;
+        localStorage.setItem(this.storageKey, JSON.stringify(this.replays));
+      } catch (_) {
+        while (this.replays.length > 1) {
+          this.replays.pop();
+          try {
+            localStorage.setItem(this.storageKey, JSON.stringify(this.replays));
+            return;
+          } catch (__) {
+            // Keep trimming if still above quota
+          }
+        }
+      }
+    }
+
+    downsampleFrames(rawFrames) {
+      if (!Array.isArray(rawFrames) || rawFrames.length === 0) return [];
+      const limit = this.maxFramesPerReplay;
+      const step = rawFrames.length > limit ? rawFrames.length / (limit - 1) : 1;
+      const compact = [];
+      const quantize = (fr) => [
+        Math.round((Number(fr[0]) || 0) * 100) / 100,
+        Math.round(Number(fr[1]) || 0),
+        Math.round(Number(fr[2]) || 0),
+        Math.round((Number(fr[3]) || 0) * 100) / 100,
+        Math.round(Number(fr[4]) || 0),
+        (Number(fr[5]) || 0) | 0,
+      ];
+      if (step <= 1) {
+        for (let i = 0; i < rawFrames.length; i += 1) {
+          compact.push(quantize(rawFrames[i]));
+        }
+      } else {
+        for (let idx = 0; idx < rawFrames.length - 1; idx += step) {
+          compact.push(quantize(rawFrames[Math.floor(idx)]));
+        }
+        compact.push(quantize(rawFrames[rawFrames.length - 1]));
+      }
+      return compact;
+    }
+
+    saveReplay({ levelIndex, levelCode, levelName, modeId, duration, score, cores, frames, highlights }) {
+      const compactFrames = this.downsampleFrames(frames);
+      if (compactFrames.length < 2) return null;
+      const safeDuration = Math.max(
+        0.1,
+        Number(duration) || compactFrames[compactFrames.length - 1][0] || 0.1
+      );
+      const safeHighlights = Array.isArray(highlights)
+        ? highlights
+            .slice(-10)
+            .map((h) => [
+              Math.round((Number(h[0]) || 0) * 100) / 100,
+              String(h[1] || "highlight"),
+              String(h[2] || "HIGHLIGHT"),
+            ])
+        : [];
+      const entry = {
+        id: `rep_${Date.now()}_${this._seq++}`,
+        levelIndex: clamp(Number(levelIndex) || 0, 0, LEVELS.length - 1),
+        levelCode: String(levelCode || "01"),
+        levelName: String(levelName || "DRIFT TRAINING"),
+        modeId: String(modeId || "campaign"),
+        duration: Math.round(safeDuration * 100) / 100,
+        score: Math.max(0, Math.round(Number(score) || 0)),
+        cores: Math.max(0, Math.round(Number(cores) || 0)),
+        createdAt: Date.now(),
+        highlights: safeHighlights,
+        frames: compactFrames,
+      };
+      this.replays.unshift(entry);
+      if (this.replays.length > this.maxReplays) {
+        this.replays.length = this.maxReplays;
+      }
+      this.save();
+      return entry;
+    }
+
+    getAll() {
+      return this.replays;
+    }
+
+    getLatest() {
+      return this.replays.length > 0 ? this.replays[0] : null;
+    }
+
+    getById(id) {
+      if (!id) return null;
+      return this.replays.find((r) => r.id === id) || null;
+    }
+
+    deleteReplay(id) {
+      const before = this.replays.length;
+      this.replays = this.replays.filter((r) => r.id !== id);
+      if (this.replays.length !== before) {
+        this.save();
+        return true;
+      }
+      return false;
+    }
+
+    clearAll() {
+      this.replays = [];
+      try {
+        if (typeof localStorage !== "undefined") {
+          localStorage.removeItem(this.storageKey);
+        }
+      } catch (_) {
+        // Ignore storage errors cleanly
+      }
+    }
+
+    static sampleFrame(frames, t, cursorHint, outPose) {
+      if (!Array.isArray(frames) || frames.length === 0) {
+        outPose.active = false;
+        return 0;
+      }
+      const lastIdx = frames.length - 1;
+      if (t >= frames[lastIdx][0]) {
+        const end = frames[lastIdx];
+        outPose.active = true;
+        outPose.finished = true;
+        outPose.x = end[1];
+        outPose.y = end[2];
+        outPose.angle = end[3];
+        outPose.speed = end[4];
+        outPose.isDrifting = Boolean(end[5] & 1);
+        outPose.isBoosting = Boolean(end[5] & 2);
+        outPose.isBraking = Boolean(end[5] & 4);
+        return lastIdx;
+      }
+
+      let cursor = clamp(cursorHint || 0, 0, Math.max(0, lastIdx - 1));
+      while (cursor > 0 && frames[cursor][0] > t) cursor -= 1;
+      while (cursor + 1 < lastIdx && frames[cursor + 1][0] <= t) cursor += 1;
+
+      const f0 = frames[cursor];
+      const f1 = frames[Math.min(lastIdx, cursor + 1)];
+      const span = Math.max(0.0001, f1[0] - f0[0]);
+      const frac = clamp((t - f0[0]) / span, 0, 1);
+
+      let diff = f1[3] - f0[3];
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+
+      const flags = frac < 0.5 ? f0[5] : f1[5];
+      outPose.active = true;
+      outPose.finished = false;
+      outPose.x = f0[1] + (f1[1] - f0[1]) * frac;
+      outPose.y = f0[2] + (f1[2] - f0[2]) * frac;
+      outPose.angle = f0[3] + diff * frac;
+      outPose.speed = f0[4] + (f1[4] - f0[4]) * frac;
+      outPose.isDrifting = Boolean(flags & 1);
+      outPose.isBoosting = Boolean(flags & 2);
+      outPose.isBraking = Boolean(flags & 4);
+      return cursor;
     }
   }
 
@@ -3694,7 +3911,57 @@
       this.rebuildViewportGradients();
     }
 
-    updateCamera(car, state, dt, visualTime) {
+    updateCamera(car, state, dt, visualTime, replayCtx = null) {
+      if (state === GAME_STATES.REPLAY && replayCtx && replayCtx.active) {
+        const baseScale = clamp(Math.min(this.width, this.height) / 720, 0.72, 1.08);
+        const fitX = (this.width - 48) / this.track.bounds.width;
+        const fitY = (this.height - 88) / this.track.bounds.height;
+        const singleFit = clamp(Math.min(fitX, fitY), 0.34, 1.28);
+        const camMode = replayCtx.cameraMode || "auto";
+        const isHighlight = Boolean(replayCtx.activeHighlight) || car.isDrifting || car.isBoosting;
+
+        let targetX = car.x + Math.cos(car.angle) * (car.speed * 0.16);
+        let targetY = car.y + Math.sin(car.angle) * (car.speed * 0.16);
+        let targetZoom = this.track.level.singleScreen ? singleFit : baseScale;
+
+        if (camMode === "trackside" && replayCtx.tracksideAnchor) {
+          const anchor = replayCtx.tracksideAnchor;
+          const dx = car.x - anchor.x;
+          const dy = car.y - anchor.y;
+          const dist = Math.hypot(dx, dy);
+          if (!anchor.initialized || dist > 540) {
+            const aheadAngle = car.angle;
+            const sideSign = Math.sin(visualTime * 0.4) >= 0 ? 1 : -1;
+            const perpAngle = aheadAngle + (Math.PI * 0.5) * sideSign;
+            anchor.x = car.x + Math.cos(aheadAngle) * 180 + Math.cos(perpAngle) * 155;
+            anchor.y = car.y + Math.sin(aheadAngle) * 180 + Math.sin(perpAngle) * 155;
+            anchor.initialized = true;
+          }
+          targetX = anchor.x * 0.55 + car.x * 0.45;
+          targetY = anchor.y * 0.55 + car.y * 0.45;
+          targetZoom = this.track.level.singleScreen ? singleFit * 1.15 : baseScale * 0.88;
+        } else if (camMode === "auto") {
+          if (isHighlight && !this.visualSettings.reducedMotion) {
+            const apexLead = 0.24;
+            targetX = car.x + car.vx * apexLead + Math.cos(car.angle + 1.57) * 34;
+            targetY = car.y + car.vy * apexLead + Math.sin(car.angle + 1.57) * 34;
+            targetZoom = this.track.level.singleScreen
+              ? clamp(singleFit * 1.24, 0.45, 1.45)
+              : baseScale * 1.12;
+          } else {
+            targetZoom = this.track.level.singleScreen
+              ? singleFit
+              : baseScale * 0.86;
+          }
+        }
+
+        const followRate = Math.min(1, 6.5 * dt);
+        this.camera.x += (targetX - this.camera.x) * followRate;
+        this.camera.y += (targetY - this.camera.y) * followRate;
+        this.camera.zoom += (targetZoom - this.camera.zoom) * Math.min(1, 4.2 * dt);
+        return;
+      }
+
       if (this.track.level.singleScreen) {
         const padX = 48;
         const padY = this.width <= 960 ? 110 : 82;
@@ -5377,6 +5644,7 @@
       this.garageOpen = false;
       this.modesOpen = false;
       this.missionsOpen = false;
+      this.replaysOpen = false;
       this.pendingModeId = "campaign";
       this.scorePulseTimer = 0;
       this.boostPulseTimer = 0;
@@ -5506,6 +5774,21 @@
         missionProgressFill: document.getElementById("mission-progress-fill"),
         missionProgressText: document.getElementById("mission-progress-text"),
 
+        overlayReplays: document.getElementById("overlay-replays"),
+        replayStorageText: document.getElementById("replay-storage-text"),
+        replayList: document.getElementById("replay-list"),
+        replayControls: document.getElementById("replay-controls"),
+        replayHighlightPill: document.getElementById("replay-highlight-pill"),
+        replayTitle: document.getElementById("replay-title"),
+        replayTime: document.getElementById("replay-time"),
+        replayProgressTrack: document.getElementById("replay-progress-track"),
+        replayProgressFill: document.getElementById("replay-progress-fill"),
+        btnReplayPause: document.getElementById("btn-replay-pause"),
+        btnReplaySpeed: document.getElementById("btn-replay-speed"),
+        btnReplayCamera: document.getElementById("btn-replay-camera"),
+        btnLcWatchReplay: document.getElementById("btn-lc-watch-replay"),
+        btnWinWatchReplay: document.getElementById("btn-win-watch-replay"),
+
         garagePreviewCanvas: document.getElementById("garage-preview-canvas"),
         garageSpecSummary: document.getElementById("garage-spec-summary"),
         garageDesigns: document.getElementById("garage-designs"),
@@ -5598,6 +5881,7 @@
       bindClick("btn-open-records", () => this.openRecords());
       bindClick("btn-open-trophies", () => this.openTrophies());
       bindClick("btn-open-garage", () => this.openGarage());
+      bindClick("btn-open-replays", () => this.openReplays());
       bindClick("btn-open-settings", () => this.openSettings());
       bindClick("btn-menu-restart", () => this.handlers.onRestartFromLevelOne());
 
@@ -5659,7 +5943,41 @@
       bindClick("btn-paused-missions", () => this.openMissions());
       bindClick("btn-paused-levels", () => this.openLevelSelect());
       bindClick("btn-paused-records", () => this.openRecords());
+      bindClick("btn-paused-replays", () => this.openReplays());
       bindClick("btn-paused-trophies", () => this.openTrophies());
+
+      bindClick("btn-close-replays", () => this.closeReplays());
+      bindClick("btn-replays-done", () => this.closeReplays());
+      bindClick("btn-clear-replays", () => {
+        if (this.handlers.onClearReplays) {
+          this.handlers.onClearReplays();
+        }
+        if (this.handlers.getReplaysSnapshot) {
+          this.renderReplaysView(this.handlers.getReplaysSnapshot());
+        }
+      });
+
+      bindClick("btn-replay-pause", () => {
+        if (this.handlers.onToggleReplayPause) this.handlers.onToggleReplayPause();
+      });
+      bindClick("btn-replay-speed", () => {
+        if (this.handlers.onCycleReplaySpeed) this.handlers.onCycleReplaySpeed();
+      });
+      bindClick("btn-replay-camera", () => {
+        if (this.handlers.onCycleReplayCamera) this.handlers.onCycleReplayCamera();
+      });
+      bindClick("btn-replay-restart", () => {
+        if (this.handlers.onRestartReplay) this.handlers.onRestartReplay();
+      });
+      bindClick("btn-replay-exit", () => {
+        if (this.handlers.onExitReplay) this.handlers.onExitReplay();
+      });
+      bindClick("btn-lc-watch-replay", () => {
+        if (this.handlers.onWatchLastReplay) this.handlers.onWatchLastReplay();
+      });
+      bindClick("btn-win-watch-replay", () => {
+        if (this.handlers.onWatchLastReplay) this.handlers.onWatchLastReplay();
+      });
       bindClick("btn-paused-settings", () => this.openSettings());
       bindClick("btn-paused-menu", () => this.handlers.onMenu());
 
@@ -6307,6 +6625,131 @@
       }
     }
 
+    openReplays() {
+      this.replaysOpen = true;
+      if (this.handlers.getReplaysSnapshot) {
+        this.renderReplaysView(this.handlers.getReplaysSnapshot());
+      }
+      this.setOverlayVisibility(this.el.overlayReplays, true);
+    }
+
+    closeReplays() {
+      this.replaysOpen = false;
+      this.setOverlayVisibility(this.el.overlayReplays, false);
+    }
+
+    renderReplaysView(snapshot) {
+      const list = snapshot && Array.isArray(snapshot.replays) ? snapshot.replays : [];
+      const maxCap = (snapshot && snapshot.maxReplays) || 5;
+      if (this.el.replayStorageText) {
+        this.el.replayStorageText.textContent = `${list.length} / ${maxCap} REPLAYS SAVED`;
+      }
+      if (!this.el.replayList) return;
+      this.el.replayList.innerHTML = "";
+      if (list.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "replay-empty";
+        empty.textContent = "No saved race replays yet. Complete any campaign sector or game mode to save a recording.";
+        this.el.replayList.appendChild(empty);
+        return;
+      }
+
+      for (const rep of list) {
+        const card = document.createElement("div");
+        card.className = "replay-card";
+        card.setAttribute("role", "listitem");
+        card.dataset.replayId = rep.id;
+        const modeCfg = GAME_MODES[rep.modeId] || GAME_MODES.campaign;
+        const hlCount = Array.isArray(rep.highlights) ? rep.highlights.length : 0;
+        const info = document.createElement("div");
+        info.className = "replay-card-info";
+        info.innerHTML = `
+          <div class="level-name">LVL ${rep.levelCode} // ${rep.levelName} (${modeCfg.label})</div>
+          <div class="replay-card-meta">TIME ${formatClockTime(rep.duration)} • SCORE ${this.formatScore(rep.score)} • CORES ${rep.cores}</div>
+          <div class="replay-card-highlights">${hlCount} HIGHLIGHT${hlCount === 1 ? "" : "S"} CAPTURED</div>
+        `;
+        const actions = document.createElement("div");
+        actions.className = "replay-card-actions";
+
+        const watchBtn = document.createElement("button");
+        watchBtn.type = "button";
+        watchBtn.className = "btn btn--primary btn--sm";
+        watchBtn.textContent = "Watch";
+        watchBtn.dataset.replayWatch = rep.id;
+        watchBtn.addEventListener("click", (e) => {
+          e.currentTarget.blur();
+          if (this.handlers.onMenuClick) this.handlers.onMenuClick();
+          this.closeReplays();
+          if (this.handlers.onWatchReplay) {
+            this.handlers.onWatchReplay(rep.id);
+          }
+        });
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn btn--magenta-outline btn--sm";
+        delBtn.textContent = "Delete";
+        delBtn.dataset.replayDelete = rep.id;
+        delBtn.addEventListener("click", (e) => {
+          e.currentTarget.blur();
+          if (this.handlers.onMenuClick) this.handlers.onMenuClick();
+          if (this.handlers.onDeleteReplay) {
+            this.handlers.onDeleteReplay(rep.id);
+          }
+          if (this.handlers.getReplaysSnapshot) {
+            this.renderReplaysView(this.handlers.getReplaysSnapshot());
+          }
+        });
+
+        actions.appendChild(watchBtn);
+        actions.appendChild(delBtn);
+        card.appendChild(info);
+        card.appendChild(actions);
+        this.el.replayList.appendChild(card);
+      }
+    }
+
+    syncReplayControls(replayState) {
+      if (!replayState || !replayState.data) return;
+      const rep = replayState.data;
+      const curTime = clamp(replayState.time || 0, 0, rep.duration);
+      const pct = rep.duration > 0 ? clamp(Math.round((curTime / rep.duration) * 100), 0, 100) : 0;
+      const modeCfg = GAME_MODES[rep.modeId] || GAME_MODES.campaign;
+
+      if (this.el.replayTitle) {
+        this.el.replayTitle.textContent = `REPLAY // LVL ${rep.levelCode} ${rep.levelName} (${modeCfg.label})`;
+      }
+      if (this.el.replayTime) {
+        this.el.replayTime.textContent = `${this.formatTime(curTime)} / ${this.formatTime(rep.duration)}`;
+      }
+      if (this.el.replayProgressFill) {
+        this.el.replayProgressFill.style.width = `${pct}%`;
+      }
+      if (this.el.replayProgressTrack) {
+        this.el.replayProgressTrack.setAttribute("aria-valuenow", String(pct));
+      }
+      if (this.el.btnReplayPause) {
+        this.el.btnReplayPause.textContent = replayState.paused ? "Resume" : "Pause";
+      }
+      if (this.el.btnReplaySpeed) {
+        this.el.btnReplaySpeed.textContent = `${(replayState.speed || 1).toFixed(1)}x`;
+      }
+      if (this.el.btnReplayCamera) {
+        const camLabels = { auto: "Cam: Auto", chase: "Cam: Chase", trackside: "Cam: Trackside" };
+        this.el.btnReplayCamera.textContent = camLabels[replayState.cameraMode] || "Cam: Auto";
+      }
+      if (this.el.replayHighlightPill) {
+        if (replayState.activeHighlight) {
+          this.el.replayHighlightPill.textContent = `HIGHLIGHT: ${replayState.activeHighlight[2]}`;
+          this.el.replayHighlightPill.classList.add("is-highlight");
+        } else {
+          const camTags = { auto: "AUTO CINE", chase: "CHASE CAM", trackside: "TRACKSIDE" };
+          this.el.replayHighlightPill.textContent = camTags[replayState.cameraMode] || "AUTO CINE";
+          this.el.replayHighlightPill.classList.remove("is-highlight");
+        }
+      }
+    }
+
     setOverlayVisibility(element, visible) {
       if (!element) return;
       if (visible) {
@@ -6414,19 +6857,33 @@
       this.el.btnHudPause.textContent =
         state === GAME_STATES.PAUSED ? "Resume" : "Pause";
 
-      if (state === GAME_STATES.PLAYING) {
+      if (state === GAME_STATES.PLAYING || state === GAME_STATES.REPLAY) {
         this.closeLevelSelect();
         this.closeModes();
         this.closeMissions();
+        this.closeReplays();
         this.closeSettings();
         this.closeRecords();
         this.closeTrophies();
         this.closeGarage();
       }
 
+      if (this.el.replayControls) {
+        this.el.replayControls.hidden = state !== GAME_STATES.REPLAY;
+      }
+
+      const hasLastReplay = Boolean(sim && sim.lastReplayId);
+      if (this.el.btnLcWatchReplay) {
+        this.el.btnLcWatchReplay.hidden = !(state === GAME_STATES.LEVEL_COMPLETE && hasLastReplay && !tutorialActive);
+      }
+      if (this.el.btnWinWatchReplay) {
+        this.el.btnWinWatchReplay.hidden = !(state === GAME_STATES.WIN && hasLastReplay && !tutorialActive);
+      }
+
       const isPlaying = state === GAME_STATES.PLAYING;
       if (this.el.appShell) {
         this.el.appShell.classList.toggle("is-playing", isPlaying);
+        this.el.appShell.classList.toggle("is-replay", state === GAME_STATES.REPLAY);
       }
       if (this.el.touchControls) {
         this.el.touchControls.hidden = !isPlaying;
@@ -6768,8 +7225,23 @@
       this.recordsManager = new RecordsManager();
       this.achievementManager = new AchievementManager();
       this.missionManager = new MissionManager();
+      this.replayManager = new ReplayManager();
       this.input = new InputController();
       this.audio = new ProceduralAudioEngine();
+
+      this.replayState = {
+        active: false,
+        replayId: null,
+        data: null,
+        time: 0,
+        cursor: 0,
+        paused: false,
+        speedIndex: 1,
+        speed: 1.0,
+        cameraMode: "auto",
+        tracksideAnchor: { x: 0, y: 0, initialized: false },
+        activeHighlight: null,
+      };
 
       this.sim = {
         score: 0,
@@ -6796,6 +7268,10 @@
         missionProgress: 0,
         missionTarget: 0,
         missionState: "none",
+        replayFrames: [],
+        replaySampleAcc: 0,
+        replayHighlights: [],
+        lastReplayId: null,
         visualTime: 0,
         bannerTimer: 0,
         screenShake: 0,
@@ -6904,6 +7380,13 @@
             if (this.gameMode === "endless_drift" && cleanDrift && pts >= 20) {
               this.sim.driftChain = Math.min(4, this.sim.driftChain + 1);
               this.sim.driftChainTimer = 4.5;
+            }
+            if (pts >= 120 && this.sim.replayHighlights) {
+              this.sim.replayHighlights.push([
+                Math.round(this.sim.elapsedTime * 100) / 100,
+                "drift",
+                `DRIFT +${pts}`,
+              ]);
             }
             if (this.gameMode === "campaign") {
               this.achievementManager.recordDriftCombo(pts, cleanDrift);
@@ -7081,6 +7564,36 @@
             );
           }
         },
+        getReplaysSnapshot: () => ({
+          replays: this.replayManager.getAll(),
+          maxReplays: this.replayManager.maxReplays,
+        }),
+        onWatchReplay: (id) => {
+          this.startReplay(id);
+        },
+        onWatchLastReplay: () => {
+          const targetId =
+            this.sim.lastReplayId ||
+            (this.replayManager.getLatest() && this.replayManager.getLatest().id);
+          if (targetId) {
+            this.startReplay(targetId);
+          }
+        },
+        onDeleteReplay: (id) => {
+          this.replayManager.deleteReplay(id);
+          if (this.sim.lastReplayId === id) {
+            this.sim.lastReplayId = null;
+          }
+        },
+        onClearReplays: () => {
+          this.replayManager.clearAll();
+          this.sim.lastReplayId = null;
+        },
+        onToggleReplayPause: () => this.toggleReplayPause(),
+        onCycleReplaySpeed: () => this.cycleReplaySpeed(),
+        onCycleReplayCamera: () => this.cycleReplayCamera(),
+        onRestartReplay: () => this.restartReplay(),
+        onExitReplay: () => this.exitReplay(),
       });
 
       this.achievementManager.subscribe((achievement) => {
@@ -7102,6 +7615,10 @@
       };
 
       this.input.onCloseModal = () => {
+        if (this.hud.replaysOpen) {
+          this.hud.closeReplays();
+          return true;
+        }
         if (this.hud.missionsOpen) {
           this.hud.closeMissions();
           return true;
@@ -7133,6 +7650,10 @@
         return false;
       };
       this.input.onPauseToggle = () => {
+        if (this.stateMachine.is(GAME_STATES.REPLAY)) {
+          this.toggleReplayPause();
+          return;
+        }
         if (
           this.stateMachine.is(GAME_STATES.PLAYING) ||
           this.stateMachine.is(GAME_STATES.PAUSED)
@@ -7141,6 +7662,10 @@
         }
       };
       this.input.onRestart = () => {
+        if (this.stateMachine.is(GAME_STATES.REPLAY)) {
+          this.restartReplay();
+          return;
+        }
         if (!this.stateMachine.is(GAME_STATES.MENU)) {
           this.restart();
         }
@@ -7451,6 +7976,11 @@
         this.settings.data.ghostEnabled === undefined
           ? true
           : Boolean(this.settings.data.ghostEnabled);
+      this.sim.replaySampleAcc = 0;
+      this.sim.replayHighlights = [];
+      this.sim.replayFrames = this.tutorial.active
+        ? []
+        : [[0, Math.round(this.car.x), Math.round(this.car.y), Number(this.car.angle.toFixed(2)), 0, 0]];
       this.sim.ghostRecording = this.tutorial.active
         ? []
         : [{ t: 0, x: this.car.x, y: this.car.y, a: this.car.angle }];
@@ -7756,6 +8286,220 @@
       }
     }
 
+    recordReplayTick(dt) {
+      if (this.tutorial.active || this.stateMachine.is(GAME_STATES.REPLAY)) return;
+      this.sim.replaySampleAcc += dt;
+      if (this.sim.replaySampleAcc >= 0.066) {
+        this.sim.replaySampleAcc %= 0.066;
+        const flags =
+          (this.car.isDrifting ? 1 : 0) |
+          (this.car.isBoosting ? 2 : 0) |
+          (this.car.isBraking ? 4 : 0);
+        this.sim.replayFrames.push([
+          this.sim.elapsedTime,
+          this.car.x,
+          this.car.y,
+          this.car.angle,
+          this.car.speed,
+          flags,
+        ]);
+      }
+    }
+
+    recordCompletedReplay(level) {
+      if (this.tutorial.active || this.stateMachine.is(GAME_STATES.REPLAY)) return null;
+      if (!this.sim.replayFrames || this.sim.replayFrames.length === 0) return null;
+      const flags =
+        (this.car.isDrifting ? 1 : 0) |
+        (this.car.isBoosting ? 2 : 0) |
+        (this.car.isBraking ? 4 : 0);
+      this.sim.replayFrames.push([
+        this.sim.elapsedTime,
+        this.car.x,
+        this.car.y,
+        this.car.angle,
+        this.car.speed,
+        flags,
+      ]);
+      const highlights = Array.isArray(this.sim.replayHighlights)
+        ? [...this.sim.replayHighlights]
+        : [];
+      highlights.push([
+        Math.round(this.sim.elapsedTime * 100) / 100,
+        "finish",
+        "SECTOR CLEAR",
+      ]);
+      const saved = this.replayManager.saveReplay({
+        levelIndex: level.index,
+        levelCode: level.code,
+        levelName: level.name,
+        modeId: this.sim.gameMode || "campaign",
+        duration: this.sim.elapsedTime,
+        score: this.sim.score,
+        cores: this.sim.energyCollected,
+        frames: this.sim.replayFrames,
+        highlights,
+      });
+      this.sim.lastReplayId = saved ? saved.id : null;
+      return saved;
+    }
+
+    startReplay(replayId) {
+      const rep = this.replayManager.getById(replayId);
+      if (!rep || !Array.isArray(rep.frames) || rep.frames.length < 2) return false;
+      this.tutorial.active = false;
+      this.currentLevelIndex = clamp(rep.levelIndex, 0, LEVELS.length - 1);
+      const level = this.getCurrentLevel();
+      const track = this.getActiveTrack();
+      this.renderer.setTrack(track);
+      this.car.reset(track);
+      this.hasPrevWheels = false;
+      this.sim.tireMarks.length = 0;
+      this.sim.particles.length = 0;
+      this.sim.rings.length = 0;
+      this.sim.popups.length = 0;
+      this.sim.ghostPose.active = false;
+      this.sim.aiRacers = [];
+      this.sim.obstacles = [];
+      this.sim.activePowerUp = null;
+      this.sim.bannerTimer = 0;
+      this.sim.gameMode = rep.modeId || "campaign";
+      this.sim.elapsedTime = 0;
+      this.sim.score = rep.score;
+      this.sim.energyCollected = rep.cores;
+
+      this.replayState.active = true;
+      this.replayState.replayId = rep.id;
+      this.replayState.data = rep;
+      this.replayState.time = 0;
+      this.replayState.cursor = 0;
+      this.replayState.paused = false;
+      this.replayState.speedIndex = 1;
+      this.replayState.speed = REPLAY_SPEEDS[1];
+      this.replayState.cameraMode = "auto";
+      this.replayState.tracksideAnchor = { x: 0, y: 0, initialized: false };
+      this.replayState.activeHighlight = null;
+
+      this.sampleReplayPose(0);
+      this.hud.setSelectedLevel(level);
+      this.stateMachine.transition(GAME_STATES.REPLAY);
+      this.hud.syncReplayControls(this.replayState);
+      return true;
+    }
+
+    sampleReplayPose(t) {
+      const rep = this.replayState.data;
+      if (!rep) return;
+      const pose = {
+        active: false,
+        finished: false,
+        x: 0,
+        y: 0,
+        angle: 0,
+        speed: 0,
+        isDrifting: false,
+        isBoosting: false,
+        isBraking: false,
+      };
+      this.replayState.cursor = ReplayManager.sampleFrame(
+        rep.frames,
+        t,
+        this.replayState.cursor,
+        pose
+      );
+      this.car.x = pose.x;
+      this.car.y = pose.y;
+      this.car.angle = pose.angle;
+      this.car.speed = pose.speed;
+      this.car.vx = Math.cos(pose.angle) * pose.speed;
+      this.car.vy = Math.sin(pose.angle) * pose.speed;
+      this.car.isDrifting = pose.isDrifting;
+      this.car.isBoosting = pose.isBoosting;
+      this.car.isBraking = pose.isBraking;
+      this.car.driftIntensity = pose.isDrifting ? 0.75 : 0;
+
+      let activeHl = null;
+      if (Array.isArray(rep.highlights)) {
+        for (const hl of rep.highlights) {
+          if (Math.abs(hl[0] - t) <= 1.4) {
+            activeHl = hl;
+            break;
+          }
+        }
+      }
+      this.replayState.activeHighlight = activeHl;
+    }
+
+    updateReplay(dt) {
+      if (!this.replayState.active || !this.replayState.data) return;
+      const rep = this.replayState.data;
+      this.sim.visualTime += dt;
+      if (!this.replayState.paused) {
+        this.replayState.time += dt * this.replayState.speed;
+        if (this.replayState.time >= rep.duration) {
+          this.replayState.time = rep.duration;
+          this.replayState.paused = true;
+        }
+      }
+      this.sampleReplayPose(this.replayState.time);
+      this.sim.elapsedTime = this.replayState.time;
+      if (!this.replayState.paused) {
+        this.updateDriftTrails();
+        this.updateEffects(dt * this.replayState.speed);
+      }
+      this.hud.syncReplayControls(this.replayState);
+    }
+
+    toggleReplayPause() {
+      if (!this.stateMachine.is(GAME_STATES.REPLAY)) return;
+      if (
+        this.replayState.paused &&
+        this.replayState.data &&
+        this.replayState.time >= this.replayState.data.duration
+      ) {
+        this.replayState.time = 0;
+        this.replayState.cursor = 0;
+      }
+      this.replayState.paused = !this.replayState.paused;
+      this.hud.syncReplayControls(this.replayState);
+    }
+
+    cycleReplaySpeed() {
+      if (!this.stateMachine.is(GAME_STATES.REPLAY)) return;
+      this.replayState.speedIndex =
+        (this.replayState.speedIndex + 1) % REPLAY_SPEEDS.length;
+      this.replayState.speed = REPLAY_SPEEDS[this.replayState.speedIndex];
+      this.hud.syncReplayControls(this.replayState);
+    }
+
+    cycleReplayCamera() {
+      if (!this.stateMachine.is(GAME_STATES.REPLAY)) return;
+      const idx = REPLAY_CAMERAS.indexOf(this.replayState.cameraMode);
+      const next = (idx + 1) % REPLAY_CAMERAS.length;
+      this.replayState.cameraMode = REPLAY_CAMERAS[next];
+      this.replayState.tracksideAnchor.initialized = false;
+      this.hud.syncReplayControls(this.replayState);
+    }
+
+    restartReplay() {
+      if (!this.stateMachine.is(GAME_STATES.REPLAY) || !this.replayState.data) return;
+      this.replayState.time = 0;
+      this.replayState.cursor = 0;
+      this.replayState.paused = false;
+      this.sim.tireMarks.length = 0;
+      this.sim.particles.length = 0;
+      this.sampleReplayPose(0);
+      this.hud.syncReplayControls(this.replayState);
+    }
+
+    exitReplay() {
+      this.replayState.active = false;
+      this.replayState.data = null;
+      this.replayState.paused = false;
+      this.configureLevelSession(this.currentLevelIndex, true);
+      this.stateMachine.transition(GAME_STATES.MENU);
+    }
+
     togglePause() {
       if (this.stateMachine.is(GAME_STATES.PLAYING)) {
         this.stateMachine.transition(GAME_STATES.PAUSED);
@@ -7978,7 +8722,8 @@
           this.car,
           this.stateMachine.current,
           dt,
-          this.sim.visualTime
+          this.sim.visualTime,
+          this.stateMachine.is(GAME_STATES.REPLAY) ? this.replayState : null
         );
         this.renderer.render(
           this.stateMachine.current,
@@ -8026,6 +8771,12 @@
         return;
       }
 
+      if (state === GAME_STATES.REPLAY) {
+        this.updateReplay(dt);
+        this.audio.update(dt, state, this.car, this.input);
+        return;
+      }
+
       if (state !== GAME_STATES.PLAYING) {
         this.audio.update(dt, state, this.car, this.input);
         return;
@@ -8045,6 +8796,7 @@
           if (this.sim.gameMode === "survival" && this.sim.lives > 0) {
             this.sim.score += Math.max(0, this.sim.lives) * 200;
             this.updateActiveMission(0, true);
+            this.recordCompletedReplay(level);
             this.hud.updateTelemetry(this.sim, level, false, maxLives);
             this.stateMachine.transition(GAME_STATES.WIN);
             return;
@@ -8096,6 +8848,7 @@
         if (this.sim.aiRacers && this.sim.aiRacers.length > 0) {
           this.updateAIRacers(dt, track, diff, this.sim.weatherProfile);
         }
+        this.recordReplayTick(dt);
         this.updateActiveMission(dt, false);
         if (this.updateModeObjectives(dt, level, maxLives)) {
           return;
@@ -8671,6 +9424,7 @@
           if (this.sim.lapsCompleted >= GAME_MODES.time_trial.targetLaps) {
             this.sim.score += Math.round(this.sim.timeRemaining * 40) + 1000;
             this.updateActiveMission(0, true);
+            this.recordCompletedReplay(level);
             this.hud.updateTelemetry(this.sim, level, false, maxLives);
             this.stateMachine.transition(GAME_STATES.WIN);
             return true;
@@ -8688,6 +9442,7 @@
         if (this.sim.driftScoreTotal >= GAME_MODES.endless_drift.driftTarget) {
           this.sim.score += 500;
           this.updateActiveMission(0, true);
+          this.recordCompletedReplay(level);
           this.hud.updateTelemetry(this.sim, level, false, maxLives);
           this.stateMachine.transition(GAME_STATES.WIN);
           return true;
@@ -8696,6 +9451,7 @@
         if (this.sim.score >= GAME_MODES.score_attack.scoreTarget) {
           this.sim.score += Math.round(this.sim.timeRemaining * 25);
           this.updateActiveMission(0, true);
+          this.recordCompletedReplay(level);
           this.hud.updateTelemetry(this.sim, level, false, maxLives);
           this.stateMachine.transition(GAME_STATES.WIN);
           return true;
@@ -8787,6 +9543,8 @@
             this.sim.score >= GAME_MODES.score_attack.scoreTarget
           ) {
             this.sim.score += Math.round(this.sim.timeRemaining * 25);
+            this.updateActiveMission(0, true);
+            this.recordCompletedReplay(level);
             this.hud.updateTelemetry(
               this.sim,
               level,
@@ -8851,6 +9609,7 @@
         const levelBonus = 400 + level.index * 150 + timeBonus;
         this.sim.score += levelBonus;
         this.sim.levelScore += levelBonus;
+        this.recordCompletedReplay(level);
         this.sim.newRecordBadges = this.recordsManager.evaluateCompletion(
           level,
           this.sim.elapsedTime,
@@ -8873,6 +9632,7 @@
         const levelBonus = 800 + timeBonus + livesBonus;
         this.sim.score += levelBonus;
         this.sim.levelScore += levelBonus;
+        this.recordCompletedReplay(level);
         this.sim.newRecordBadges = this.recordsManager.evaluateCompletion(
           level,
           this.sim.elapsedTime,
@@ -8890,6 +9650,220 @@
         );
         this.stateMachine.transition(GAME_STATES.WIN);
       }
+    }
+
+    recordReplayTick(dt) {
+      if (this.tutorial.active || this.stateMachine.is(GAME_STATES.REPLAY)) return;
+      this.sim.replaySampleAcc += dt;
+      if (this.sim.replaySampleAcc >= 0.066) {
+        this.sim.replaySampleAcc %= 0.066;
+        const flags =
+          (this.car.isDrifting ? 1 : 0) |
+          (this.car.isBoosting ? 2 : 0) |
+          (this.car.isBraking ? 4 : 0);
+        this.sim.replayFrames.push([
+          this.sim.elapsedTime,
+          this.car.x,
+          this.car.y,
+          this.car.angle,
+          this.car.speed,
+          flags,
+        ]);
+      }
+    }
+
+    recordCompletedReplay(level) {
+      if (this.tutorial.active || this.stateMachine.is(GAME_STATES.REPLAY)) return null;
+      if (!this.sim.replayFrames || this.sim.replayFrames.length === 0) return null;
+      const flags =
+        (this.car.isDrifting ? 1 : 0) |
+        (this.car.isBoosting ? 2 : 0) |
+        (this.car.isBraking ? 4 : 0);
+      this.sim.replayFrames.push([
+        this.sim.elapsedTime,
+        this.car.x,
+        this.car.y,
+        this.car.angle,
+        this.car.speed,
+        flags,
+      ]);
+      const highlights = Array.isArray(this.sim.replayHighlights)
+        ? [...this.sim.replayHighlights]
+        : [];
+      highlights.push([
+        Math.round(this.sim.elapsedTime * 100) / 100,
+        "finish",
+        "SECTOR CLEAR",
+      ]);
+      const saved = this.replayManager.saveReplay({
+        levelIndex: level.index,
+        levelCode: level.code,
+        levelName: level.name,
+        modeId: this.sim.gameMode || "campaign",
+        duration: this.sim.elapsedTime,
+        score: this.sim.score,
+        cores: this.sim.energyCollected,
+        frames: this.sim.replayFrames,
+        highlights,
+      });
+      this.sim.lastReplayId = saved ? saved.id : null;
+      return saved;
+    }
+
+    startReplay(replayId) {
+      const rep = this.replayManager.getById(replayId);
+      if (!rep || !Array.isArray(rep.frames) || rep.frames.length < 2) return false;
+      this.tutorial.active = false;
+      this.currentLevelIndex = clamp(rep.levelIndex, 0, LEVELS.length - 1);
+      const level = this.getCurrentLevel();
+      const track = this.getActiveTrack();
+      this.renderer.setTrack(track);
+      this.car.reset(track);
+      this.hasPrevWheels = false;
+      this.sim.tireMarks.length = 0;
+      this.sim.particles.length = 0;
+      this.sim.rings.length = 0;
+      this.sim.popups.length = 0;
+      this.sim.ghostPose.active = false;
+      this.sim.aiRacers = [];
+      this.sim.obstacles = [];
+      this.sim.activePowerUp = null;
+      this.sim.bannerTimer = 0;
+      this.sim.gameMode = rep.modeId || "campaign";
+      this.sim.elapsedTime = 0;
+      this.sim.score = rep.score;
+      this.sim.energyCollected = rep.cores;
+
+      this.replayState.active = true;
+      this.replayState.replayId = rep.id;
+      this.replayState.data = rep;
+      this.replayState.time = 0;
+      this.replayState.cursor = 0;
+      this.replayState.paused = false;
+      this.replayState.speedIndex = 1;
+      this.replayState.speed = REPLAY_SPEEDS[1];
+      this.replayState.cameraMode = "auto";
+      this.replayState.tracksideAnchor = { x: 0, y: 0, initialized: false };
+      this.replayState.activeHighlight = null;
+
+      this.sampleReplayPose(0);
+      this.hud.setSelectedLevel(level);
+      this.stateMachine.transition(GAME_STATES.REPLAY);
+      this.hud.syncReplayControls(this.replayState);
+      return true;
+    }
+
+    sampleReplayPose(t) {
+      const rep = this.replayState.data;
+      if (!rep) return;
+      const pose = {
+        active: false,
+        finished: false,
+        x: 0,
+        y: 0,
+        angle: 0,
+        speed: 0,
+        isDrifting: false,
+        isBoosting: false,
+        isBraking: false,
+      };
+      this.replayState.cursor = ReplayManager.sampleFrame(
+        rep.frames,
+        t,
+        this.replayState.cursor,
+        pose
+      );
+      this.car.x = pose.x;
+      this.car.y = pose.y;
+      this.car.angle = pose.angle;
+      this.car.speed = pose.speed;
+      this.car.vx = Math.cos(pose.angle) * pose.speed;
+      this.car.vy = Math.sin(pose.angle) * pose.speed;
+      this.car.isDrifting = pose.isDrifting;
+      this.car.isBoosting = pose.isBoosting;
+      this.car.isBraking = pose.isBraking;
+      this.car.driftIntensity = pose.isDrifting ? 0.75 : 0;
+
+      let activeHl = null;
+      if (Array.isArray(rep.highlights)) {
+        for (const hl of rep.highlights) {
+          if (Math.abs(hl[0] - t) <= 1.4) {
+            activeHl = hl;
+            break;
+          }
+        }
+      }
+      this.replayState.activeHighlight = activeHl;
+    }
+
+    updateReplay(dt) {
+      if (!this.replayState.active || !this.replayState.data) return;
+      const rep = this.replayState.data;
+      this.sim.visualTime += dt;
+      if (!this.replayState.paused) {
+        this.replayState.time += dt * this.replayState.speed;
+        if (this.replayState.time >= rep.duration) {
+          this.replayState.time = rep.duration;
+          this.replayState.paused = true;
+        }
+      }
+      this.sampleReplayPose(this.replayState.time);
+      this.sim.elapsedTime = this.replayState.time;
+      if (!this.replayState.paused) {
+        this.updateDriftTrails();
+        this.updateEffects(dt * this.replayState.speed);
+      }
+      this.hud.syncReplayControls(this.replayState);
+    }
+
+    toggleReplayPause() {
+      if (!this.stateMachine.is(GAME_STATES.REPLAY)) return;
+      if (
+        this.replayState.paused &&
+        this.replayState.data &&
+        this.replayState.time >= this.replayState.data.duration
+      ) {
+        this.replayState.time = 0;
+        this.replayState.cursor = 0;
+      }
+      this.replayState.paused = !this.replayState.paused;
+      this.hud.syncReplayControls(this.replayState);
+    }
+
+    cycleReplaySpeed() {
+      if (!this.stateMachine.is(GAME_STATES.REPLAY)) return;
+      this.replayState.speedIndex =
+        (this.replayState.speedIndex + 1) % REPLAY_SPEEDS.length;
+      this.replayState.speed = REPLAY_SPEEDS[this.replayState.speedIndex];
+      this.hud.syncReplayControls(this.replayState);
+    }
+
+    cycleReplayCamera() {
+      if (!this.stateMachine.is(GAME_STATES.REPLAY)) return;
+      const idx = REPLAY_CAMERAS.indexOf(this.replayState.cameraMode);
+      const next = (idx + 1) % REPLAY_CAMERAS.length;
+      this.replayState.cameraMode = REPLAY_CAMERAS[next];
+      this.replayState.tracksideAnchor.initialized = false;
+      this.hud.syncReplayControls(this.replayState);
+    }
+
+    restartReplay() {
+      if (!this.stateMachine.is(GAME_STATES.REPLAY) || !this.replayState.data) return;
+      this.replayState.time = 0;
+      this.replayState.cursor = 0;
+      this.replayState.paused = false;
+      this.sim.tireMarks.length = 0;
+      this.sim.particles.length = 0;
+      this.sampleReplayPose(0);
+      this.hud.syncReplayControls(this.replayState);
+    }
+
+    exitReplay() {
+      this.replayState.active = false;
+      this.replayState.data = null;
+      this.replayState.paused = false;
+      this.configureLevelSession(this.currentLevelIndex, true);
+      this.stateMachine.transition(GAME_STATES.MENU);
     }
 
     updateEffects(dt) {

@@ -2103,3 +2103,160 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* Race Replay & Highlights Control Bar & Library */
+.replay-controls {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(680px, calc(100% - 28px));
+  padding: 0.72rem 0.95rem;
+  border-radius: var(--radius-md);
+  background: rgba(6, 11, 25, 0.9);
+  border: 1px solid rgba(0, 245, 255, 0.45);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55), 0 0 18px rgba(0, 245, 255, 0.16);
+  backdrop-filter: blur(8px);
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.replay-controls[hidden] {
+  display: none;
+}
+
+.replay-bar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.replay-bar-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.replay-badge {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 0.16rem 0.48rem;
+  border-radius: 999px;
+  background: rgba(0, 245, 255, 0.16);
+  border: 1px solid rgba(0, 245, 255, 0.5);
+  color: var(--neon-cyan);
+  white-space: nowrap;
+}
+
+.replay-badge.is-highlight {
+  background: rgba(255, 214, 10, 0.18);
+  border-color: #ffd60a;
+  color: #ffd60a;
+}
+
+.replay-title {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.replay-time {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--neon-cyan);
+  white-space: nowrap;
+}
+
+.replay-progress-track {
+  height: 6px;
+}
+
+.replay-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--neon-cyan), var(--neon-magenta));
+  transition: width 80ms linear;
+}
+
+.replay-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+}
+
+.panel--replays {
+  max-height: calc(100dvh - 7.5rem);
+  overflow-y: auto;
+}
+
+.replay-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.replay-empty {
+  padding: 1.25rem;
+  text-align: center;
+  color: var(--text-muted);
+  border: 1px dashed rgba(142, 164, 200, 0.3);
+  border-radius: var(--radius-md);
+  font-size: 0.88rem;
+}
+
+.replay-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  padding: 0.8rem 0.95rem;
+  background: var(--bg-card);
+  border: 1px solid rgba(0, 136, 255, 0.28);
+  border-radius: var(--radius-md);
+}
+
+.replay-card-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.24rem;
+  min-width: 0;
+}
+
+.replay-card-meta {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.replay-card-highlights {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: #ffd60a;
+}
+
+.replay-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+@media (max-width: 720px) {
+  .replay-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

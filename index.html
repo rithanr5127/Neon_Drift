@@ -168,6 +168,27 @@
         <div class="tutorial-progress" id="tutorial-progress">Accelerate: ○ &bull; Brake: ○</div>
       </aside>
 
+      <!-- Replay Playback Controls Bar -->
+      <aside class="replay-controls" id="replay-controls" aria-label="Replay Playback Controls" hidden>
+        <div class="replay-bar-top">
+          <div class="replay-bar-meta">
+            <span class="replay-badge" id="replay-highlight-pill">AUTO CINE</span>
+            <strong class="replay-title" id="replay-title">RACE REPLAY</strong>
+          </div>
+          <span class="replay-time" id="replay-time">00:00.00 / 00:00.00</span>
+        </div>
+        <div class="boost-track replay-progress-track" id="replay-progress-track" role="progressbar" aria-label="Replay Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="replay-progress-fill" id="replay-progress-fill" style="width: 0%;"></div>
+        </div>
+        <div class="replay-actions">
+          <button type="button" class="btn btn--primary btn--sm" id="btn-replay-pause">Pause</button>
+          <button type="button" class="btn btn--secondary btn--sm" id="btn-replay-speed">1.0x</button>
+          <button type="button" class="btn btn--secondary btn--sm" id="btn-replay-camera">Cam: Auto</button>
+          <button type="button" class="btn btn--ghost btn--sm" id="btn-replay-restart">Restart</button>
+          <button type="button" class="btn btn--magenta-outline btn--sm" id="btn-replay-exit">Exit Replay</button>
+        </div>
+      </aside>
+
       <!-- MENU / Title Screen Overlay -->
       <section class="overlay-screen is-active" id="overlay-menu" aria-labelledby="title-heading">
         <div class="panel panel--title">
@@ -227,6 +248,9 @@
               </button>
               <button type="button" class="btn btn--secondary" id="btn-open-garage">
                 Garage
+              </button>
+              <button type="button" class="btn btn--secondary" id="btn-open-replays">
+                Replays
               </button>
               <button type="button" class="btn btn--ghost" id="btn-open-settings">
                 Settings
@@ -624,6 +648,39 @@
         </div>
       </section>
 
+      <!-- Race Replay & Highlights Library Overlay -->
+      <section class="overlay-screen" id="overlay-replays" aria-labelledby="replays-heading" hidden>
+        <div class="panel panel--wide panel--replays">
+          <div class="panel-header">
+            <div>
+              <span class="panel-eyebrow">TELEMETRY ARCHIVE // RACE HIGHLIGHTS</span>
+              <h2 class="panel-title" id="replays-heading">SAVED REPLAYS</h2>
+            </div>
+            <button type="button" class="btn btn--ghost btn--sm" id="btn-close-replays">
+              Back
+            </button>
+          </div>
+
+          <div class="trophy-summary-bar">
+            <span class="pill-label">ARCHIVE</span>
+            <span class="pill-value" id="replay-storage-text">0 / 5 REPLAYS SAVED</span>
+          </div>
+
+          <div class="replay-list" id="replay-list" role="list">
+            <!-- Populated dynamically by HUDController from ReplayManager -->
+          </div>
+
+          <div class="panel-actions panel-actions--between">
+            <button type="button" class="btn btn--magenta-outline btn--sm" id="btn-clear-replays">
+              Delete All Replays
+            </button>
+            <button type="button" class="btn btn--primary" id="btn-replays-done">
+              Close
+            </button>
+          </div>
+        </div>
+      </section>
+
       <!-- PAUSED Overlay -->
       <section class="overlay-screen" id="overlay-paused" aria-labelledby="paused-heading" hidden>
         <div class="panel panel--compact">
@@ -638,6 +695,7 @@
             <button type="button" class="btn btn--secondary" id="btn-paused-missions">Missions</button>
             <button type="button" class="btn btn--secondary" id="btn-paused-levels">Level Selection</button>
             <button type="button" class="btn btn--secondary" id="btn-paused-records">Records</button>
+            <button type="button" class="btn btn--secondary" id="btn-paused-replays">Replays</button>
             <button type="button" class="btn btn--secondary" id="btn-paused-trophies">Trophies</button>
             <button type="button" class="btn btn--secondary" id="btn-paused-settings">Settings</button>
             <button type="button" class="btn btn--ghost" id="btn-paused-menu">Main Menu</button>
@@ -686,6 +744,7 @@
           </div>
           <div class="action-stack">
             <button type="button" class="btn btn--primary" id="btn-next-level">Next Level</button>
+            <button type="button" class="btn btn--secondary" id="btn-lc-watch-replay" hidden>Watch Replay</button>
             <button type="button" class="btn btn--magenta-outline" id="btn-lc-restart">Replay</button>
             <button type="button" class="btn btn--ghost" id="btn-lc-menu">Main Menu</button>
           </div>
@@ -719,6 +778,7 @@
           </div>
           <div class="action-stack">
             <button type="button" class="btn btn--primary" id="btn-win-restart-all">Restart Game (Level 1)</button>
+            <button type="button" class="btn btn--secondary" id="btn-win-watch-replay" hidden>Watch Replay</button>
             <button type="button" class="btn btn--magenta-outline" id="btn-win-restart">Replay Level</button>
             <button type="button" class="btn btn--secondary" id="btn-win-levels">Level Selection</button>
             <button type="button" class="btn btn--ghost" id="btn-win-menu">Main Menu</button>

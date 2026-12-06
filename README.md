@@ -149,6 +149,13 @@ Accessible from the **Main Menu** and **Pause Menu** (`Missions`), offering 5 op
 - **Live Telemetry & Rewards**: Displays real-time mission progress in the `#hud-card-mission` HUD widget and on-canvas readout, granting bonus Score and Nitro Boost recharge upon completion without replacing core level objectives.
 - **Optional & Persistent**: Players can select, clear (`Clear Active Mission`), or skip missions at any time; completion status and active mission selection persist locally in `localStorage` (`neonDriftMissions`).
 
+### Race Replay & Highlights
+Accessible from the **Main Menu**, **Pause Menu** (`Replays`), and post-race completion screens (`Watch Replay`):
+- **Compact Local Recording**: Automatically captures `15 Hz` quantized vehicle pose & state (`speed`, `drifting`, `boosting`, `braking`) plus key race highlights (`DRIFT +...`, `SECTOR CLEAR`) upon finishing any non-tutorial race, capped cleanly at **5 saved replays** in `localStorage` (`neonDriftReplays`) with automatic frame downsampling.
+- **Playback Controls**: Dedicated `#replay-controls` bar supporting **Pause / Resume**, adjustable playback speeds (`0.5x`, `1.0x`, `1.5x`, `2.0x`), **Restart Replay**, and **Exit Replay**.
+- **Cinematic Cameras**: Switch between **Auto Cine** (tighter apex framing during highlight moments and wide panoramic straights), **Chase**, and broadcast **Trackside** vantage angles.
+- **Library Management & Record Isolation**: Delete individual replays or clear the entire archive from `#overlay-replays`. Replays run strictly inside `GAME_STATES.REPLAY` and never mutate personal records, ghosts, missions, or unlocked achievements.
+
 ## Levels & Objectives
 
 ### Level 01 — DRIFT TRAINING
