@@ -93,6 +93,12 @@ Collectible track power-ups spawn cleanly alongside Energy Cores on balanced coo
 - **Overdrive / Speed Surge** (`#ff6b00` Orange Chevrons, `5.5s`): Raises top speed (`670` normal / `860` boosting) and acceleration without draining Boost Energy.
 - Active power-up name, color-coded progress bar, and countdown timer appear in both the top HUD and on-canvas telemetry.
 
+### Ghost Racing System
+Race against your previous completed run per level, recorded at `20 Hz` and stored locally in `localStorage` (`neonDriftGhostRuns`):
+- **Automatic Recording**: Completed runs save vehicle position, rotation, and finish duration without touching tutorial runs.
+- **Synchronized Translucent Playback**: Replays as a non-colliding wireframe cyan-white hologram locked directly to `elapsedTime` (pauses/resumes cleanly with the game timer).
+- **Settings Toggle & Safe Fallback**: Enable or disable **Ghost Racer Replay** in Settings (`#setting-ghost-enabled`); tracks without a prior completed run gracefully fall back to recording-only mode.
+
 ## Levels & Objectives
 
 ### Level 01 — DRIFT TRAINING

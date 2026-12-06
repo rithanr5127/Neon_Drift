@@ -361,6 +361,20 @@
     return Math.max(min, Math.min(max, val));
   }
 
+  function formatClockTime(seconds) {
+    const clamped = Math.max(0, seconds);
+    const mins = Math.floor(clamped / 60);
+    const secs = Math.floor(clamped % 60);
+    const hundredths = Math.floor((clamped - Math.floor(clamped)) * 100);
+    return (
+      String(mins).padStart(2, "0") +
+      ":" +
+      String(secs).padStart(2, "0") +
+      "." +
+      String(hundredths).padStart(2, "0")
+    );
+  }
+
   /**
    * Manages game state transitions and subscriber notifications.
    */
@@ -430,6 +444,7 @@
         highContrastHud: false,
         weatherMode: "auto",
         weatherLightning: true,
+        ghostEnabled: true,
         keyBindings: {
           accelerate: "KeyW",
           brake: "KeyS",
@@ -505,6 +520,9 @@
             if (typeof parsed.weatherLightning === "boolean") {
               this.data.weatherLightning = parsed.weatherLightning;
             }
+            if (typeof parsed.ghostEnabled === "boolean") {
+              this.data.ghostEnabled = parsed.ghostEnabled;
+            }
             if (parsed.keyBindings && typeof parsed.keyBindings === "object") {
               for (const action of Object.keys(this.data.keyBindings)) {
                 const val = parsed.keyBindings[action];
@@ -579,6 +597,124 @@
       this.data = this.createDefaults();
       this.save();
       this.notify();
+    }
+  }
+
+  /**
+   * Records completed runs and replays the previous attempt as a
+   * synchronized, non-colliding translucent ghost racer stored in localStorage.
+   */
+  class GhostManager {
+    constructor() {
+      this.storageKey = "neonDriftGhostRuns";
+      this.runs = {};
+      this.load();
+    }
+
+    load() {
+      try {
+        if (typeof localStorage === "undefined") return;
+        const raw = localStorage.getItem(this.storageKey);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          for (const [key, run] of Object.entries(parsed)) {
+            if (
+              run &&
+              Array.isArray(run.samples) &&
+              run.samples.length >= 2 &&
+              typeof run.duration === "number"
+            ) {
+              this.runs[key] = run;
+            }
+          }
+        }
+      } catch (_) {
+        this.runs = {};
+      }
+    }
+
+    save() {
+      try {
+        if (typeof localStorage === "undefined") return;
+        localStorage.setItem(this.storageKey, JSON.stringify(this.runs));
+      } catch (_) {
+        // Ignore storage quota errors gracefully
+      }
+    }
+
+    getRun(levelIndex) {
+      const run = this.runs[String(levelIndex)];
+      if (!run || !Array.isArray(run.samples) || run.samples.length < 2) {
+        return null;
+      }
+      return run;
+    }
+
+    saveRun(levelIndex, duration, score, samples) {
+      if (!Array.isArray(samples) || samples.length < 2) return;
+      const copy = new Array(samples.length);
+      for (let i = 0; i < samples.length; i += 1) {
+        const s = samples[i];
+        copy[i] = {
+          t: Math.round(s.t * 100) / 100,
+          x: Math.round(s.x * 10) / 10,
+          y: Math.round(s.y * 10) / 10,
+          a: Math.round(s.a * 1000) / 1000,
+        };
+      }
+      this.runs[String(levelIndex)] = {
+        levelIndex,
+        duration: Math.round(duration * 100) / 100,
+        score: Math.round(score),
+        samples: copy,
+      };
+      this.save();
+    }
+
+    sampleAt(run, elapsedTime, cursorHint, outPose) {
+      if (!run || !run.samples || run.samples.length < 2) {
+        outPose.active = false;
+        return 0;
+      }
+
+      const samples = run.samples;
+      const lastIdx = samples.length - 1;
+      const t = Math.max(0, elapsedTime);
+
+      if (t >= samples[lastIdx].t) {
+        const end = samples[lastIdx];
+        outPose.active = true;
+        outPose.finished = true;
+        outPose.x = end.x;
+        outPose.y = end.y;
+        outPose.angle = end.a;
+        return lastIdx;
+      }
+
+      let cursor = clamp(cursorHint || 0, 0, lastIdx - 1);
+      while (cursor > 0 && samples[cursor].t > t) {
+        cursor -= 1;
+      }
+      while (cursor + 1 < lastIdx && samples[cursor + 1].t <= t) {
+        cursor += 1;
+      }
+
+      const s0 = samples[cursor];
+      const s1 = samples[cursor + 1];
+      const span = Math.max(0.0001, s1.t - s0.t);
+      const frac = clamp((t - s0.t) / span, 0, 1);
+
+      let diff = s1.a - s0.a;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+
+      outPose.active = true;
+      outPose.finished = false;
+      outPose.x = s0.x + (s1.x - s0.x) * frac;
+      outPose.y = s0.y + (s1.y - s0.y) * frac;
+      outPose.angle = s0.a + diff * frac;
+      return cursor;
     }
   }
 
@@ -2803,6 +2939,9 @@
       this.drawObstacles(ctx, sim.obstacles, sim.visualTime);
       this.drawRings(ctx, sim.rings);
       this.drawParticles(ctx, sim.particles);
+      if (sim.ghostEnabled && sim.ghostPose && sim.ghostPose.active && state !== GAME_STATES.MENU) {
+        this.drawGhostCar(ctx, sim.ghostPose, sim.visualTime);
+      }
       this.drawCar(ctx, car, level, sim.visualTime, sim);
       this.drawPopups(ctx, sim.popups);
       this.drawRoadsideHolograms(ctx, level, envTime);
@@ -3622,6 +3761,61 @@
       ctx.restore();
     }
 
+    drawGhostCar(ctx, ghostPose, time) {
+      if (!ghostPose || !ghostPose.active) return;
+
+      const pulse = this.visualSettings.reducedMotion
+        ? 0.34
+        : 0.32 + 0.06 * Math.sin(time * 5.0);
+
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      ctx.translate(ghostPose.x, ghostPose.y);
+      ctx.rotate(ghostPose.angle);
+
+      // Holographic dashed outer chassis contour (non-solid phantom racer)
+      ctx.strokeStyle = "#b8f7ff";
+      ctx.fillStyle = "rgba(180, 245, 255, 0.22)";
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([5, 3]);
+      ctx.beginPath();
+      ctx.moveTo(22, 0);
+      ctx.lineTo(14, -10);
+      ctx.lineTo(-16, -11);
+      ctx.lineTo(-22, -6);
+      ctx.lineTo(-22, 6);
+      ctx.lineTo(-16, 11);
+      ctx.lineTo(14, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(10, 0);
+      ctx.lineTo(0, -5);
+      ctx.lineTo(-10, -4);
+      ctx.lineTo(-10, 4);
+      ctx.lineTo(0, 5);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.save();
+      ctx.globalAlpha = clamp(pulse + 0.28, 0.35, 0.72);
+      ctx.font = '700 10px "Cascadia Code", Consolas, monospace';
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#c8f8ff";
+      ctx.fillText(
+        ghostPose.finished ? "GHOST FIN" : "GHOST",
+        ghostPose.x,
+        ghostPose.y - 24
+      );
+      ctx.restore();
+    }
+
     drawCar(ctx, car, level, time, sim = null) {
       const vfxScale = this.getEffectiveVfx();
       const activePower = sim ? sim.activePowerUp : null;
@@ -3789,18 +3983,34 @@
         46
       );
 
+      let telemetryY = 66;
       if (car.isDrifting) {
         ctx.fillStyle = hiContrast ? "#ffff00" : "#ff66df";
-        ctx.fillText(`DRIFTING +${Math.round(car.driftScoreBuffer)}`, 16, 66);
+        ctx.fillText(`DRIFTING +${Math.round(car.driftScoreBuffer)}`, 16, telemetryY);
+        telemetryY += 20;
       } else if (car.isBoosting) {
         ctx.fillStyle = hiContrast ? "#00ffff" : "#00f5ff";
-        ctx.fillText("BOOST ENGAGED", 16, 66);
+        ctx.fillText("BOOST ENGAGED", 16, telemetryY);
+        telemetryY += 20;
       }
 
       if (sim.activePowerUp && sim.activePowerUp.remaining > 0) {
         const pu = sim.activePowerUp;
         ctx.fillStyle = hiContrast ? "#ffffff" : pu.color;
-        ctx.fillText(`${pu.badgeText} ${pu.remaining.toFixed(1)}S`, 16, 86);
+        ctx.fillText(`${pu.badgeText} ${pu.remaining.toFixed(1)}S`, 16, telemetryY);
+        telemetryY += 20;
+      }
+
+      if (sim.ghostEnabled && sim.ghostPose && sim.ghostPose.active && sim.ghostPlayback) {
+        ctx.fillStyle = hiContrast ? "#c8f8ff" : "rgba(184, 247, 255, 0.85)";
+        ctx.fillText(
+          `GHOST TARGET ${formatClockTime(sim.ghostPlayback.duration)}`,
+          16,
+          telemetryY
+        );
+      } else if (sim.ghostEnabled) {
+        ctx.fillStyle = hiContrast ? "#c8f8ff" : "rgba(160, 195, 225, 0.65)";
+        ctx.fillText("GHOST READY (NO PRIOR RUN)", 16, telemetryY);
       }
       ctx.restore();
     }
@@ -4152,6 +4362,7 @@
         settingHighContrast: document.getElementById("setting-high-contrast"),
         settingWeatherMode: document.getElementById("setting-weather-mode"),
         settingLightning: document.getElementById("setting-lightning"),
+        settingGhostEnabled: document.getElementById("setting-ghost-enabled"),
         keybindStatus: document.getElementById("keybind-status"),
         keybindButtons: {
           accelerate: document.getElementById("bind-accelerate"),
@@ -4304,6 +4515,13 @@
           }
         });
       }
+      if (this.el.settingGhostEnabled) {
+        this.el.settingGhostEnabled.addEventListener("change", (e) => {
+          if (this.handlers.onToggleGhostEnabled) {
+            this.handlers.onToggleGhostEnabled(Boolean(e.currentTarget.checked));
+          }
+        });
+      }
 
       for (const [action, btn] of Object.entries(this.el.keybindButtons)) {
         if (!btn) continue;
@@ -4371,6 +4589,10 @@
       if (this.el.settingLightning) {
         this.el.settingLightning.checked =
           settings.weatherLightning === undefined ? true : Boolean(settings.weatherLightning);
+      }
+      if (this.el.settingGhostEnabled) {
+        this.el.settingGhostEnabled.checked =
+          settings.ghostEnabled === undefined ? true : Boolean(settings.ghostEnabled);
       }
 
       if (this.el.appShell) {
@@ -4785,6 +5007,7 @@
       this.tracks = LEVELS.map((lvl) => new NeonTrack(lvl));
       this.car = new NeonCar(this.getActiveTrack());
       this.settings = new SettingsManager();
+      this.ghostManager = new GhostManager();
       this.input = new InputController();
       this.audio = new ProceduralAudioEngine();
 
@@ -4819,6 +5042,12 @@
         powerUps: [],
         activePowerUp: null,
         powerUpCooldown: 0,
+        ghostEnabled: true,
+        ghostRecording: [],
+        ghostSampleAcc: 0,
+        ghostPlayback: null,
+        ghostCursor: 0,
+        ghostPose: { active: false, finished: false, x: 0, y: 0, angle: 0 },
         obstacles: [],
         tireMarks: [],
         particles: [],
@@ -4945,6 +5174,9 @@
         onToggleLightning: (enabled) => {
           this.settings.update({ weatherLightning: Boolean(enabled) });
           if (!enabled) this.sim.lightningFlash = 0;
+        },
+        onToggleGhostEnabled: (enabled) => {
+          this.settings.update({ ghostEnabled: Boolean(enabled) });
         },
         onStartRebind: (action) => {
           this.input.startListening(
@@ -5136,6 +5368,29 @@
       this.sim.powerUps = this.tutorial.active ? [] : track.createPowerUps();
       this.sim.activePowerUp = null;
       this.sim.powerUpCooldown = 0;
+      this.sim.ghostEnabled =
+        this.settings.data.ghostEnabled === undefined
+          ? true
+          : Boolean(this.settings.data.ghostEnabled);
+      this.sim.ghostRecording = this.tutorial.active
+        ? []
+        : [{ t: 0, x: this.car.x, y: this.car.y, a: this.car.angle }];
+      this.sim.ghostSampleAcc = 0;
+      this.sim.ghostCursor = 0;
+      this.sim.ghostPlayback = this.tutorial.active
+        ? null
+        : this.ghostManager.getRun(levelIndex);
+      if (this.sim.ghostEnabled && this.sim.ghostPlayback) {
+        this.sim.ghostCursor = this.ghostManager.sampleAt(
+          this.sim.ghostPlayback,
+          0,
+          0,
+          this.sim.ghostPose
+        );
+      } else {
+        this.sim.ghostPose.active = false;
+        this.sim.ghostPose.finished = false;
+      }
       this.sim.obstacles = track.createObstacles();
       if (level.hasObstacles) {
         track.updateObstacles(
@@ -5460,6 +5715,18 @@
       if (!settings.weatherLightning) {
         this.sim.lightningFlash = 0;
       }
+      this.sim.ghostEnabled =
+        settings.ghostEnabled === undefined ? true : Boolean(settings.ghostEnabled);
+      if (this.sim.ghostEnabled && this.sim.ghostPlayback && !this.tutorial.active) {
+        this.sim.ghostCursor = this.ghostManager.sampleAt(
+          this.sim.ghostPlayback,
+          this.sim.elapsedTime,
+          this.sim.ghostCursor,
+          this.sim.ghostPose
+        );
+      } else {
+        this.sim.ghostPose.active = false;
+      }
       if (this.tutorial && this.tutorial.active) {
         this.syncTutorialHUD();
       }
@@ -5704,6 +5971,7 @@
       this.updateBoostParticles();
       if (!this.tutorial.active) {
         this.updatePowerUps(dt, diff);
+        this.updateGhostSystem(dt);
       }
       this.updateCollectibles(dt, level, diff);
       if (this.stateMachine.is(GAME_STATES.PLAYING)) {
@@ -6066,7 +6334,49 @@
       }
     }
 
+    updateGhostSystem(dt) {
+      // Record vehicle telemetry at 20Hz anchored strictly to sim.elapsedTime
+      this.sim.ghostSampleAcc += dt;
+      if (this.sim.ghostSampleAcc >= 0.05) {
+        this.sim.ghostSampleAcc %= 0.05;
+        this.sim.ghostRecording.push({
+          t: this.sim.elapsedTime,
+          x: this.car.x,
+          y: this.car.y,
+          a: this.car.angle,
+        });
+      }
+
+      // Synchronize non-colliding ghost playback strictly with sim.elapsedTime
+      if (this.sim.ghostEnabled && this.sim.ghostPlayback) {
+        this.sim.ghostCursor = this.ghostManager.sampleAt(
+          this.sim.ghostPlayback,
+          this.sim.elapsedTime,
+          this.sim.ghostCursor,
+          this.sim.ghostPose
+        );
+      } else {
+        this.sim.ghostPose.active = false;
+      }
+    }
+
     handleObjectiveComplete(level) {
+      // Save completed attempt for future Ghost Racing replay
+      if (this.sim.ghostRecording && this.sim.ghostRecording.length >= 1) {
+        this.sim.ghostRecording.push({
+          t: this.sim.elapsedTime,
+          x: this.car.x,
+          y: this.car.y,
+          a: this.car.angle,
+        });
+        this.ghostManager.saveRun(
+          level.index,
+          this.sim.elapsedTime,
+          this.sim.score,
+          this.sim.ghostRecording
+        );
+      }
+
       if (level.index < LEVELS.length - 1) {
         const timeBonus =
           level.timerMode === "countdown" ? Math.round(this.sim.timeRemaining * 10) : 0;
