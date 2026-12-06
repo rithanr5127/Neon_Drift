@@ -2028,3 +2028,78 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* Optional Racing Mission HUD & Selection Modal */
+.hud-card--mission {
+  min-width: 162px;
+  border-color: rgba(142, 164, 200, 0.25);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.hud-card--mission[data-mission-state="active"] {
+  border-color: rgba(0, 245, 255, 0.55);
+}
+
+.hud-card--mission[data-mission-state="complete"] {
+  border-color: #00ff9d;
+  box-shadow: 0 0 16px rgba(0, 255, 157, 0.35);
+}
+
+.hud-card--mission[data-mission-state="failed"] {
+  border-color: rgba(255, 42, 133, 0.55);
+}
+
+.mission-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--neon-cyan), #00ff9d);
+  transition: width 120ms ease;
+}
+
+.panel--missions {
+  max-height: calc(100dvh - 7.5rem);
+  overflow-y: auto;
+}
+
+.mission-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+
+.mission-card {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  gap: 0.35rem;
+  padding: 0.9rem 1rem;
+  background: var(--bg-card);
+  border: 1px solid rgba(0, 136, 255, 0.28);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
+}
+
+.mission-card.is-selected {
+  border-color: var(--neon-cyan);
+  background: rgba(0, 245, 255, 0.12);
+  box-shadow: 0 0 18px rgba(0, 245, 255, 0.26);
+}
+
+.mission-card.is-completed {
+  border-color: rgba(0, 255, 157, 0.5);
+}
+
+.mission-reward {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: #ffd60a;
+}
+
+@media (max-width: 720px) {
+  .mission-grid {
+    grid-template-columns: 1fr;
+  }
+}

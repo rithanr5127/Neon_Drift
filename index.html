@@ -66,6 +66,16 @@
           </div>
         </div>
 
+        <div class="hud-card hud-card--mission" data-metric="mission" id="hud-card-mission" data-mission-state="none" title="Optional Challenge Mission Progress">
+          <div class="boost-header">
+            <span class="hud-label" id="hud-mission-name">MISSION</span>
+            <span class="hud-value hud-value--cyan" id="hud-mission-status">NONE</span>
+          </div>
+          <div class="boost-track powerup-track" role="progressbar" aria-label="Mission Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hud-mission-bar-wrap">
+            <div class="mission-fill" id="hud-mission-fill" style="width: 0%;"></div>
+          </div>
+        </div>
+
         <div class="hud-card hud-card--weather" data-metric="weather" id="hud-card-weather" data-weather="dry" title="Current Weather &amp; Road Grip">
           <span class="hud-label">CONDITION</span>
           <span class="hud-value hud-value--cyan" id="hud-weather">DRY • 100%</span>
@@ -202,6 +212,9 @@
             <div class="action-row">
               <button type="button" class="btn btn--secondary" id="btn-open-modes">
                 Game Modes
+              </button>
+              <button type="button" class="btn btn--secondary" id="btn-open-missions">
+                Missions
               </button>
               <button type="button" class="btn btn--secondary" id="btn-open-levels">
                 Level Selection
@@ -575,6 +588,42 @@
         </div>
       </section>
 
+      <!-- Optional Racing Missions & Challenges Overlay -->
+      <section class="overlay-screen" id="overlay-missions" aria-labelledby="missions-heading" hidden>
+        <div class="panel panel--wide panel--missions">
+          <div class="panel-header">
+            <div>
+              <span class="panel-eyebrow">OPTIONAL CHALLENGES // BONUS REWARDS</span>
+              <h2 class="panel-title" id="missions-heading">RACING MISSIONS</h2>
+            </div>
+            <button type="button" class="btn btn--ghost btn--sm" id="btn-close-missions">
+              Back
+            </button>
+          </div>
+
+          <div class="trophy-summary-bar">
+            <span class="pill-label">COMPLETED</span>
+            <div class="boost-track trophy-progress-track">
+              <div class="trophy-progress-fill" id="mission-progress-fill" style="width: 0%;"></div>
+            </div>
+            <span class="pill-value" id="mission-progress-text">0 / 5 COMPLETED</span>
+          </div>
+
+          <div class="mission-grid" id="mission-grid" role="list">
+            <!-- Populated dynamically from MISSIONS & MissionManager in game.js -->
+          </div>
+
+          <div class="panel-actions panel-actions--between">
+            <button type="button" class="btn btn--ghost btn--sm" id="btn-clear-mission">
+              Clear Active Mission
+            </button>
+            <button type="button" class="btn btn--primary" id="btn-launch-mission">
+              Accept &amp; Close
+            </button>
+          </div>
+        </div>
+      </section>
+
       <!-- PAUSED Overlay -->
       <section class="overlay-screen" id="overlay-paused" aria-labelledby="paused-heading" hidden>
         <div class="panel panel--compact">
@@ -586,6 +635,7 @@
             <button type="button" class="btn btn--magenta-outline" id="btn-paused-restart">Restart</button>
             <button type="button" class="btn btn--magenta-outline" id="btn-paused-skip-tutorial" hidden>Skip Tutorial</button>
             <button type="button" class="btn btn--secondary" id="btn-paused-modes">Game Modes</button>
+            <button type="button" class="btn btn--secondary" id="btn-paused-missions">Missions</button>
             <button type="button" class="btn btn--secondary" id="btn-paused-levels">Level Selection</button>
             <button type="button" class="btn btn--secondary" id="btn-paused-records">Records</button>
             <button type="button" class="btn btn--secondary" id="btn-paused-trophies">Trophies</button>
