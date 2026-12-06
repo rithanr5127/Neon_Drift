@@ -254,6 +254,7 @@
       gripAssistMult: 1.18,
       steerAssistMult: 1.0,
       wallBounceDamping: 0.92,
+      aiSpeedMult: 0.76,
     },
     normal: {
       id: "normal",
@@ -270,6 +271,7 @@
       gripAssistMult: 1.0,
       steerAssistMult: 1.0,
       wallBounceDamping: 0.86,
+      aiSpeedMult: 0.92,
     },
     hard: {
       id: "hard",
@@ -286,8 +288,48 @@
       gripAssistMult: 0.88,
       steerAssistMult: 1.06,
       wallBounceDamping: 0.8,
+      aiSpeedMult: 1.04,
     },
   });
+
+  /**
+   * Distinct autonomous AI driving personalities for competitive racing modes.
+   */
+  const AI_PERSONALITIES = Object.freeze([
+    {
+      id: "apex",
+      label: "APEX",
+      tagColor: "#5cb8ff",
+      baseSpeed: 425,
+      laneBias: -0.34,
+      lateralGrip: 9.8,
+      turnRate: 4.5,
+      overtakeEagerness: 0.55,
+      vehicle: { design: "apex_gt", paint: "cobalt", wheels: "aero", glow: "standard" },
+    },
+    {
+      id: "drifter",
+      label: "DRIFT",
+      tagColor: "#ff66df",
+      baseSpeed: 432,
+      laneBias: 0.34,
+      lateralGrip: 4.9,
+      turnRate: 4.9,
+      overtakeEagerness: 0.65,
+      vehicle: { design: "viper_proto", paint: "magenta", wheels: "turbine", glow: "underglow" },
+    },
+    {
+      id: "hunter",
+      label: "HUNTER",
+      tagColor: "#ff9500",
+      baseSpeed: 446,
+      laneBias: 0.0,
+      lateralGrip: 8.6,
+      turnRate: 4.7,
+      overtakeEagerness: 0.92,
+      vehicle: { design: "phantom_v8", paint: "solar", wheels: "split", glow: "afterburner" },
+    },
+  ]);
 
   /**
    * Cosmetic Vehicle Garage catalogs.
@@ -3586,6 +3628,9 @@
       this.drawObstacles(ctx, sim.obstacles, sim.visualTime);
       this.drawRings(ctx, sim.rings);
       this.drawParticles(ctx, sim.particles);
+      if (sim.aiRacers && sim.aiRacers.length > 0) {
+        this.drawAIRacers(ctx, sim.aiRacers, sim.visualTime);
+      }
       if (sim.ghostEnabled && sim.ghostPose && sim.ghostPose.active && state !== GAME_STATES.MENU) {
         this.drawGhostCar(ctx, sim.ghostPose, sim.visualTime);
       }
@@ -3630,7 +3675,16 @@
       if (state !== GAME_STATES.MENU) {
         this.drawDriftAndSpeedBanner(ctx, w, h, car, sim);
         if (!level.singleScreen) {
-          this.drawMinimap(ctx, w, h, car, sim.collectibles, sim.obstacles, level);
+          this.drawMinimap(
+            ctx,
+            w,
+            h,
+            car,
+            sim.collectibles,
+            sim.obstacles,
+            level,
+            sim.aiRacers
+          );
         }
       }
 
@@ -4408,6 +4462,35 @@
       ctx.restore();
     }
 
+    drawAIRacers(ctx, racers, time) {
+      if (!racers || racers.length === 0) return;
+      const vfxScale = this.getEffectiveVfx();
+      for (let i = 0; i < racers.length; i += 1) {
+        const ai = racers[i];
+        ctx.save();
+        ctx.translate(ai.x, ai.y);
+        ctx.rotate(ai.angle);
+        this.drawVehicleSprite(ctx, {
+          vehicleStyle: ai.personality.vehicle,
+          vfxScale,
+          time,
+          speed: ai.speed,
+          isBoosting: false,
+          isDrifting: ai.isDrifting,
+          isBraking: ai.isBraking,
+          showHeadlights: false,
+        });
+        ctx.restore();
+
+        ctx.save();
+        ctx.font = '700 9.5px "Cascadia Code", Consolas, monospace';
+        ctx.textAlign = "center";
+        ctx.fillStyle = ai.personality.tagColor;
+        ctx.fillText(ai.personality.label, ai.x, ai.y - 23);
+        ctx.restore();
+      }
+    }
+
     drawGhostCar(ctx, ghostPose, time) {
       if (!ghostPose || !ghostPose.active) return;
 
@@ -5018,7 +5101,7 @@
       ctx.restore();
     }
 
-    drawMinimap(ctx, w, h, car, collectibles, obstacles, level) {
+    drawMinimap(ctx, w, h, car, collectibles, obstacles, level, aiRacers = null) {
       const mapW = 148;
       const mapH = 108;
       const pad = 14;
@@ -5069,6 +5152,16 @@
         for (let i = 0; i < obstacles.length; i += 1) {
           const obs = obstacles[i];
           ctx.fillRect(cx + obs.x * scale - 2, cy + obs.y * scale - 2, 4, 4);
+        }
+      }
+
+      if (aiRacers && aiRacers.length > 0) {
+        for (let i = 0; i < aiRacers.length; i += 1) {
+          const ai = aiRacers[i];
+          ctx.fillStyle = ai.personality.tagColor;
+          ctx.beginPath();
+          ctx.arc(cx + ai.x * scale, cy + ai.y * scale, 2.8, 0, Math.PI * 2);
+          ctx.fill();
         }
       }
 
@@ -6413,6 +6506,7 @@
         ghostPlayback: null,
         ghostCursor: 0,
         ghostPose: { active: false, finished: false, x: 0, y: 0, angle: 0 },
+        aiRacers: [],
         obstacles: [],
         tireMarks: [],
         particles: [],
@@ -6944,6 +7038,9 @@
           diff.obstacleSpeedMult
         );
       }
+      this.sim.aiRacers = this.shouldSpawnAI(level)
+        ? this.createAIRacers(track)
+        : [];
       this.sim.tireMarks.length = 0;
       this.sim.particles.length = 0;
       this.sim.rings.length = 0;
@@ -7550,6 +7647,9 @@
         if (this.sim.gameMode === "campaign") {
           this.updateGhostSystem(dt);
         }
+        if (this.sim.aiRacers && this.sim.aiRacers.length > 0) {
+          this.updateAIRacers(dt, track, diff, this.sim.weatherProfile);
+        }
         if (this.updateModeObjectives(dt, level, maxLives)) {
           return;
         }
@@ -7842,6 +7942,259 @@
           this.audio.playCorePickup();
           this.spawnRing(pad.x, pad.y, cfg.rgb, 68);
           this.spawnPopup(pad.x, pad.y, `${cfg.label} ACTIVE!`, cfg.rgb);
+        }
+      }
+    }
+
+    shouldSpawnAI(level) {
+      if (this.tutorial.active) return false;
+      const mode = this.sim.gameMode || this.gameMode || "campaign";
+      if (mode === "campaign") {
+        // Never spawn AI opponents in original Level 1 Drift Training
+        return level.index >= 1;
+      }
+      return mode === "survival" || mode === "score_attack";
+    }
+
+    createAIRacers(track) {
+      const pts = track.points;
+      const n = pts.length;
+      const racers = [];
+      const maxLane = Math.max(20, track.roadHalfWidth - 30);
+
+      for (let i = 0; i < AI_PERSONALITIES.length; i += 1) {
+        const personality = AI_PERSONALITIES[i];
+        const spawnIdx = (i * 5 + 10) % n;
+        const pt = pts[spawnIdx];
+        const laneOffset = clamp(personality.laneBias * maxLane, -maxLane, maxLane);
+        racers.push({
+          id: i,
+          personality,
+          radius: 17,
+          x: pt.x + pt.nx * laneOffset,
+          y: pt.y + pt.ny * laneOffset,
+          vx: 0,
+          vy: 0,
+          angle: Math.atan2(pt.ty, pt.tx),
+          speed: 0,
+          forwardSpeed: 0,
+          lateralSpeed: 0,
+          trackIndex: spawnIdx,
+          progress: spawnIdx / n,
+          currentLane: laneOffset,
+          overtakeOffset: laneOffset,
+          overtakeTimer: 0,
+          stuckTimer: 0,
+          recoveryTimer: 0,
+          stuckCount: 0,
+          isDrifting: false,
+          isBraking: false,
+        });
+      }
+      return racers;
+    }
+
+    updateAIRacers(dt, track, diff, weather = WEATHER_PROFILES.dry) {
+      const racers = this.sim.aiRacers;
+      if (!racers || racers.length === 0) return;
+      const pts = track.points;
+      const n = pts.length;
+      const maxLane = Math.max(18, track.roadHalfWidth - 28);
+      const obstacles = this.sim.obstacles;
+
+      for (let i = 0; i < racers.length; i += 1) {
+        const ai = racers[i];
+        const closest = track.findClosestPoint(ai.x, ai.y, ai.trackIndex);
+        if (!closest) continue;
+
+        ai.trackIndex = closest.index;
+        ai.progress = closest.progress;
+        const curPt = pts[closest.index];
+        const lookPt = pts[(closest.index + 8) % n];
+
+        // 1. Controlled Overtaking & Blocker Avoidance
+        if (ai.overtakeTimer > 0) {
+          ai.overtakeTimer -= dt;
+        } else {
+          ai.overtakeOffset = ai.personality.laneBias * maxLane;
+        }
+
+        // Check ahead cone against player car, sibling AIs, and moving blockers
+        let bestBlockDist = 148;
+        let blockedLat = 0;
+        let hasBlockerAhead = false;
+
+        const evaluateTargetAhead = (ox, oy) => {
+          const dx = ox - ai.x;
+          const dy = oy - ai.y;
+          const fwd = dx * curPt.tx + dy * curPt.ty;
+          if (fwd <= 8 || fwd >= bestBlockDist) return;
+          const lat = dx * curPt.nx + dy * curPt.ny;
+          const aiLat = (ai.x - curPt.x) * curPt.nx + (ai.y - curPt.y) * curPt.ny;
+          if (Math.abs(lat - aiLat) < 36) {
+            bestBlockDist = fwd;
+            blockedLat = lat;
+            hasBlockerAhead = true;
+          }
+        };
+
+        evaluateTargetAhead(this.car.x, this.car.y);
+        for (let j = 0; j < racers.length; j += 1) {
+          if (j !== i) evaluateTargetAhead(racers[j].x, racers[j].y);
+        }
+        if (obstacles) {
+          for (let o = 0; o < obstacles.length; o += 1) {
+            evaluateTargetAhead(obstacles[o].x, obstacles[o].y);
+          }
+        }
+
+        if (hasBlockerAhead && ai.overtakeTimer <= 0) {
+          const passSide = blockedLat >= 0 ? -0.62 : 0.62;
+          ai.overtakeOffset = clamp(
+            passSide * maxLane * ai.personality.overtakeEagerness +
+              (passSide >= 0 ? 18 : -18),
+            -maxLane,
+            maxLane
+          );
+          ai.overtakeTimer = 0.75;
+        }
+
+        ai.currentLane += (ai.overtakeOffset - ai.currentLane) * Math.min(1, 5.2 * dt);
+
+        // 2. Anti-Stuck Recovery Watchdog
+        if (ai.recoveryTimer > 0) {
+          ai.recoveryTimer -= dt;
+          const tangentAng = Math.atan2(curPt.ty, curPt.tx);
+          let err = tangentAng - ai.angle;
+          while (err > Math.PI) err -= Math.PI * 2;
+          while (err < -Math.PI) err += Math.PI * 2;
+          ai.angle += err * Math.min(1, 7 * dt);
+          ai.vx = curPt.tx * 210 + (closest.cx - ai.x) * 2.5;
+          ai.vy = curPt.ty * 210 + (closest.cy - ai.y) * 2.5;
+          ai.x += ai.vx * dt;
+          ai.y += ai.vy * dt;
+        } else {
+          const targetX = lookPt.x + lookPt.nx * ai.currentLane;
+          const targetY = lookPt.y + lookPt.ny * ai.currentLane;
+          const desiredAngle = Math.atan2(targetY - ai.y, targetX - ai.x);
+
+          let angleErr = desiredAngle - ai.angle;
+          while (angleErr > Math.PI) angleErr -= Math.PI * 2;
+          while (angleErr < -Math.PI) angleErr += Math.PI * 2;
+
+          const turn = clamp(angleErr * 2.6, -1, 1) * ai.personality.turnRate;
+          ai.angle += turn * dt;
+
+          const fx = Math.cos(ai.angle);
+          const fy = Math.sin(ai.angle);
+          const rx = -fy;
+          const ry = fx;
+
+          let fwd = ai.vx * fx + ai.vy * fy;
+          let lat = ai.vx * rx + ai.vy * ry;
+
+          const cornerScale = clamp(1 - Math.abs(angleErr) * 0.36, 0.56, 1.0);
+          const targetTopSpeed =
+            ai.personality.baseSpeed * diff.aiSpeedMult * cornerScale;
+
+          if (fwd < targetTopSpeed) {
+            fwd = Math.min(targetTopSpeed, fwd + 520 * dt);
+            ai.isBraking = false;
+          } else {
+            fwd = Math.max(targetTopSpeed, fwd - 640 * dt);
+            ai.isBraking = fwd - targetTopSpeed > 35;
+          }
+
+          const grip = ai.personality.lateralGrip * weather.gripMult;
+          lat *= Math.exp(-grip * dt);
+
+          ai.vx = fx * fwd + rx * lat;
+          ai.vy = fy * fwd + ry * lat;
+          ai.x += ai.vx * dt;
+          ai.y += ai.vy * dt;
+          ai.forwardSpeed = fwd;
+          ai.lateralSpeed = lat;
+          ai.speed = Math.hypot(ai.vx, ai.vy);
+          ai.isDrifting = fwd > 170 && Math.abs(lat) > 65;
+
+          if (ai.speed < 48) {
+            ai.stuckTimer += dt;
+            if (ai.stuckTimer >= 1.1) {
+              ai.stuckTimer = 0;
+              ai.stuckCount += 1;
+              if (ai.stuckCount >= 2 || !Number.isFinite(ai.x)) {
+                ai.x = closest.cx;
+                ai.y = closest.cy;
+                ai.angle = Math.atan2(curPt.ty, curPt.tx);
+                ai.vx = curPt.tx * 180;
+                ai.vy = curPt.ty * 180;
+                ai.stuckCount = 0;
+              } else {
+                ai.recoveryTimer = 0.75;
+              }
+            }
+          } else if (ai.speed >= 85) {
+            ai.stuckTimer = 0;
+            ai.stuckCount = 0;
+          }
+        }
+
+        // 3. Reliable Track-Boundary Enforcement
+        const afterClosest = track.findClosestPoint(ai.x, ai.y, ai.trackIndex);
+        if (afterClosest) {
+          const maxOffset = track.roadHalfWidth - ai.radius - 4;
+          if (afterClosest.dist > maxOffset && afterClosest.dist > 0.0001) {
+            const outX = afterClosest.dx / afterClosest.dist;
+            const outY = afterClosest.dy / afterClosest.dist;
+            ai.x = afterClosest.cx + outX * maxOffset;
+            ai.y = afterClosest.cy + outY * maxOffset;
+            const outwardVel = ai.vx * outX + ai.vy * outY;
+            if (outwardVel > 0) {
+              ai.vx -= 1.2 * outwardVel * outX;
+              ai.vy -= 1.2 * outwardVel * outY;
+              ai.vx *= 0.88;
+              ai.vy *= 0.88;
+            }
+          }
+        }
+      }
+
+      // 4. Soft Non-Lethal Car-to-Car Separation (AI-AI and AI-Player)
+      for (let i = 0; i < racers.length; i += 1) {
+        const a = racers[i];
+        // AI vs Player
+        const pdx = this.car.x - a.x;
+        const pdy = this.car.y - a.y;
+        const minP = this.car.radius + a.radius;
+        const pDistSq = pdx * pdx + pdy * pdy;
+        if (pDistSq > 0.0001 && pDistSq < minP * minP) {
+          const d = Math.sqrt(pDistSq);
+          const overlap = (minP - d) * 0.5;
+          const nx = pdx / d;
+          const ny = pdy / d;
+          this.car.x += nx * overlap;
+          this.car.y += ny * overlap;
+          a.x -= nx * overlap;
+          a.y -= ny * overlap;
+          this.car.resolveTrackBoundary(this.carCallbacks, diff.wallBounceDamping);
+        }
+        // AI vs AI
+        for (let j = i + 1; j < racers.length; j += 1) {
+          const b = racers[j];
+          const adx = b.x - a.x;
+          const ady = b.y - a.y;
+          const minA = a.radius + b.radius;
+          const aDistSq = adx * adx + ady * ady;
+          if (aDistSq > 0.0001 && aDistSq < minA * minA) {
+            const d = Math.sqrt(aDistSq);
+            const overlap = (minA - d) * 0.5;
+            const nx = adx / d;
+            const ny = ady / d;
+            b.x += nx * overlap;
+            b.y += ny * overlap;
+            a.x -= nx * overlap;
+            a.y -= ny * overlap;
+          }
         }
       }
     }

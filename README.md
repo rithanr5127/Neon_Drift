@@ -132,6 +132,13 @@ Accessible from the **Main Menu** and **Pause Menu** (`Game Modes`), offering 4 
 - **Endless Drift**: No blockers; chain consecutive drifts up to `4x` toward `3,500` Drift Points (`8` Hull Integrity; wall collisions reset the chain).
 - **Score Attack**: `60s` hazard blitz with `+250` Energy Cores to reach `4,000` points before time or lives expire.
 
+### AI Racing Opponents
+Autonomous computer-controlled rivals race on Campaign Challenge Sectors (Levels 02–04), **Survival**, and **Score Attack** while keeping **Level 01 Drift Training**, **Tutorial**, **Time Trial**, and **Endless Drift** solo:
+- **3 Driving Personalities**: `APEX` (precision inside grip line), `DRIFT` (wide slide specialist), and `HUNTER` (aggressive overtaker).
+- **Autonomous Navigation & Overtaking**: Lookahead spline pursuit with ahead-cone blocker/car detection shifts lanes cleanly to overtake without interfering with player controls.
+- **Boundary & Anti-Stuck Watchdog**: Enforces track barriers every tick and automatically recovers stalled opponents via reverse-realign or centerline snap.
+- **Difficulty Speed Scaling**: Scales AI pace evenly across `Easy` (`0.76x`), `Normal` (`0.92x`), and `Hard` (`1.04x`).
+
 ## Levels & Objectives
 
 ### Level 01 — DRIFT TRAINING
