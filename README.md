@@ -195,6 +195,12 @@ Upgrades visual polish while preserving **NEON DRIFT**'s cyan/magenta palette an
 - **Boost Energy Cores**: Each collected core restores boost energy (`+25%` on Normal) and awards `+150` points.
 - **Completion Bonuses**: Clearing each sector awards progressive base bonuses (`+400` L1, `+550` L2, `+700` L3 plus `×10/s` remaining countdown time; `+800` on L4 plus `×15/s` remaining time and `×200/life` remaining).
 
+### Cross-Platform Responsiveness & Performance
+Built for consistent 60 FPS operation across **Windows desktops/laptops**, **tablets**, **Android phones**, and **iPhones** (portrait & landscape):
+- **Adaptive Layout & Safe-Area Support**: Dynamic CSS grid HUD compaction on tablets/phones, scrollable modals (`touch-action: pan-y`) across short screens, and `env(safe-area-inset-*)` notch padding for iOS/Android touch controls.
+- **Adaptive DPR & Canvas Culling**: Automatically scales maximum backing DPR (`2.0` desktop, `1.5` mobile/compact, `1.25` Low Effects Quality), skips off-screen roadside decorations via camera viewport culling, and enforces pooled caps (`240` particles, `420` tire marks, `24` rings, `20` popups).
+- **Zero-Stuck Input Stability**: Prevents accidental space/arrow page scrolling on desktop, disables native browser pinch/overscroll gestures on the stage, and clears held keys/pointers cleanly on focus blur, tab switches, or fullscreen transitions.
+
 ## Running Locally
 
 Because `NEON DRIFT` uses zero external modules or network dependencies, you can run it immediately in either of two ways:
@@ -207,4 +213,4 @@ Because `NEON DRIFT` uses zero external modules or network dependencies, you can
    # or
    python -m http.server 8080
    ```
-   Then visit `http://localhost:8080`.
+   Then visit `http://localhost:8080` across desktop, tablet, or mobile devices on your local network.

@@ -2368,6 +2368,12 @@
       window.addEventListener("keydown", (e) => this.handleKeyDown(e));
       window.addEventListener("keyup", (e) => this.handleKeyUp(e));
       window.addEventListener("blur", () => this.clear());
+      if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden) this.clear();
+        });
+        document.addEventListener("fullscreenchange", () => this.clear());
+      }
       window.addEventListener("pointerdown", (e) => {
         if (e.pointerType === "touch" && this.onTouchDetected) {
           this.onTouchDetected();
@@ -3897,6 +3903,7 @@
     }
 
     setVisualSettings(settings) {
+      const prevQuality = this.visualSettings.effectsQuality;
       this.visualSettings.vfxIntensity = clamp(Number(settings.vfxIntensity), 0, 1);
       this.visualSettings.effectsQuality =
         settings.effectsQuality in EFFECTS_QUALITY_PROFILES
@@ -3925,6 +3932,9 @@
               ? settings.vehicle.glow
               : DEFAULT_VEHICLE_STYLE.glow,
         };
+      }
+      if (prevQuality !== this.visualSettings.effectsQuality && this.width > 0) {
+        this.resize();
       }
     }
 
@@ -3959,19 +3969,52 @@
       );
     }
 
+    drawRoundRectPath(ctx, x, y, w, h, r) {
+      if (typeof ctx.roundRect === "function") {
+        ctx.roundRect(x, y, w, h, r);
+        return;
+      }
+      const rad = Math.min(r, w * 0.5, h * 0.5);
+      ctx.moveTo(x + rad, y);
+      ctx.lineTo(x + w - rad, y);
+      ctx.arcTo(x + w, y, x + w, y + rad, rad);
+      ctx.lineTo(x + w, y + h - rad);
+      ctx.arcTo(x + w, y + h, x + w - rad, y + h, rad);
+      ctx.lineTo(x + rad, y + h);
+      ctx.arcTo(x, y + h, x, y + h - rad, rad);
+      ctx.lineTo(x, y + rad);
+      ctx.arcTo(x, y, x + rad, y, rad);
+      ctx.closePath();
+    }
+
     bindResize() {
+      const triggerResize = () => this.resize();
       if (typeof ResizeObserver !== "undefined") {
-        this.resizeObserver = new ResizeObserver(() => this.resize());
+        this.resizeObserver = new ResizeObserver(triggerResize);
         this.resizeObserver.observe(this.container);
       }
-      window.addEventListener("resize", () => this.resize());
+      window.addEventListener("resize", triggerResize);
+      window.addEventListener("orientationchange", triggerResize);
+      if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+        document.addEventListener("fullscreenchange", triggerResize);
+      }
+      if (window.visualViewport && typeof window.visualViewport.addEventListener === "function") {
+        window.visualViewport.addEventListener("resize", triggerResize);
+      }
     }
 
     resize() {
       const rect = this.canvas.getBoundingClientRect();
       const targetWidth = Math.max(1, Math.floor(rect.width));
       const targetHeight = Math.max(1, Math.floor(rect.height));
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const rawDpr = window.devicePixelRatio || 1;
+      const maxDpr =
+        this.visualSettings.effectsQuality === "low"
+          ? 1.25
+          : targetWidth <= 900 || targetHeight <= 520
+            ? 1.5
+            : 2;
+      const dpr = Math.min(rawDpr, maxDpr);
 
       if (
         targetWidth === this.width &&
@@ -4437,7 +4480,7 @@
           : "rgba(130, 180, 255, 0.25)";
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.roundRect(-p.len * 0.5, -p.thick * 0.5, p.len, p.thick, 3);
+        this.drawRoundRectPath(ctx, -p.len * 0.5, -p.thick * 0.5, p.len, p.thick, 3);
         ctx.fill();
         ctx.stroke();
 
@@ -4726,7 +4769,7 @@
           ctx.shadowColor = ad.primaryColor;
         }
         ctx.beginPath();
-        ctx.roundRect(-ad.halfW, -ad.halfH, ad.halfW * 2, ad.halfH * 2, 4);
+        this.drawRoundRectPath(ctx, -ad.halfW, -ad.halfH, ad.halfW * 2, ad.halfH * 2, 4);
         ctx.fill();
         ctx.stroke();
         ctx.shadowBlur = 0;
@@ -5514,16 +5557,23 @@
     drawDriftAndSpeedBanner(ctx, w, h, car, sim) {
       const level = this.track.level;
       const hiContrast = this.visualSettings.highContrastHud;
+      const compact = w < 640 || h < 340;
+      const xPad = compact ? 10 : 16;
+      const lineGap = compact ? 16 : 20;
+      let telemetryY = compact ? 20 : 26;
       ctx.save();
       const speedKmh = Math.round(car.speed * 0.42);
-      ctx.font = '700 13px "Cascadia Code", Consolas, monospace';
+      ctx.font = compact
+        ? '700 11px "Cascadia Code", Consolas, monospace'
+        : '700 13px "Cascadia Code", Consolas, monospace';
       ctx.textAlign = "left";
       ctx.fillStyle = hiContrast
         ? "#ffffff"
         : car.isBoosting
         ? "#ff66df"
         : "#00f5ff";
-      ctx.fillText(`SPD ${String(speedKmh).padStart(3, "0")} KM/H`, 16, 26);
+      ctx.fillText(`SPD ${String(speedKmh).padStart(3, "0")} KM/H`, xPad, telemetryY);
+      telemetryY += lineGap;
 
       ctx.fillStyle = hiContrast ? "#00ffff" : "#c78bff";
       const modeId = sim.gameMode || "campaign";
@@ -5537,38 +5587,38 @@
       } else if (modeId === "score_attack") {
         line2 = `SCORE ${Math.round(sim.score)}/${GAME_MODES.score_attack.scoreTarget}`;
       }
-      ctx.fillText(line2, 16, 46);
+      ctx.fillText(line2, xPad, telemetryY);
+      telemetryY += lineGap;
 
-      let telemetryY = 66;
       if (car.isDrifting) {
         ctx.fillStyle = hiContrast ? "#ffff00" : "#ff66df";
-        ctx.fillText(`DRIFTING +${Math.round(car.driftScoreBuffer)}`, 16, telemetryY);
-        telemetryY += 20;
+        ctx.fillText(`DRIFTING +${Math.round(car.driftScoreBuffer)}`, xPad, telemetryY);
+        telemetryY += lineGap;
       } else if (car.isBoosting) {
         ctx.fillStyle = hiContrast ? "#00ffff" : "#00f5ff";
-        ctx.fillText("BOOST ENGAGED", 16, telemetryY);
-        telemetryY += 20;
+        ctx.fillText("BOOST ENGAGED", xPad, telemetryY);
+        telemetryY += lineGap;
       }
 
       if (sim.activePowerUp && sim.activePowerUp.remaining > 0) {
         const pu = sim.activePowerUp;
         ctx.fillStyle = hiContrast ? "#ffffff" : pu.color;
-        ctx.fillText(`${pu.badgeText} ${pu.remaining.toFixed(1)}S`, 16, telemetryY);
-        telemetryY += 20;
+        ctx.fillText(`${pu.badgeText} ${pu.remaining.toFixed(1)}S`, xPad, telemetryY);
+        telemetryY += lineGap;
       }
 
       if (sim.ghostEnabled && sim.ghostPose && sim.ghostPose.active && sim.ghostPlayback) {
         ctx.fillStyle = hiContrast ? "#c8f8ff" : "rgba(184, 247, 255, 0.85)";
         ctx.fillText(
           `GHOST TARGET ${formatClockTime(sim.ghostPlayback.duration)}`,
-          16,
+          xPad,
           telemetryY
         );
-        telemetryY += 20;
-      } else if (sim.ghostEnabled) {
+        telemetryY += lineGap;
+      } else if (sim.ghostEnabled && !compact) {
         ctx.fillStyle = hiContrast ? "#c8f8ff" : "rgba(160, 195, 225, 0.65)";
-        ctx.fillText("GHOST READY (NO PRIOR RUN)", 16, telemetryY);
-        telemetryY += 20;
+        ctx.fillText("GHOST READY (NO PRIOR RUN)", xPad, telemetryY);
+        telemetryY += lineGap;
       }
 
       if (sim.missionId) {
@@ -5591,7 +5641,7 @@
               missionText += `${Math.min(activeMission.target, Math.floor(sim.missionProgress))}/${activeMission.target}`;
             }
           }
-          ctx.fillText(missionText, 16, telemetryY);
+          ctx.fillText(missionText, xPad, telemetryY);
         }
       }
       ctx.restore();
@@ -5819,28 +5869,25 @@
     }
 
     drawMinimap(ctx, w, h, car, collectibles, obstacles, level, aiRacers = null) {
-      const mapW = 148;
-      const mapH = 108;
-      const pad = 14;
-      const x0 = w - mapW - pad;
-      const y0 = 14;
+      if (w < 430 || h < 240) return;
 
-      if (w < 460 || h < 320) return;
+      const compactMap = w < 700 || h < 340;
+      const mapW = compactMap ? 114 : 148;
+      const mapH = compactMap ? 82 : 108;
+      const pad = compactMap ? 10 : 14;
+      const x0 = w - mapW - pad;
+      const y0 = pad;
 
       ctx.save();
       ctx.fillStyle = "rgba(7, 11, 26, 0.78)";
       ctx.strokeStyle = "rgba(157, 78, 221, 0.42)";
       ctx.lineWidth = 1;
       ctx.beginPath();
-      if (ctx.roundRect) {
-        ctx.roundRect(x0, y0, mapW, mapH, 8);
-      } else {
-        ctx.rect(x0, y0, mapW, mapH);
-      }
+      this.drawRoundRectPath(ctx, x0, y0, mapW, mapH, 8);
       ctx.fill();
       ctx.stroke();
 
-      const scale = 0.056;
+      const scale = compactMap ? 0.043 : 0.056;
       const cx = x0 + mapW * 0.5;
       const cy = y0 + mapH * 0.52;
 
@@ -9061,7 +9108,8 @@
         if (!this.lastFrameTime) {
           this.lastFrameTime = timestamp;
         }
-        const dt = Math.min((timestamp - this.lastFrameTime) / 1000, 0.05);
+        const rawDt = (timestamp - this.lastFrameTime) / 1000;
+        const dt = rawDt > 0 ? Math.min(rawDt, 0.05) : 0;
         this.lastFrameTime = timestamp;
 
         this.update(dt);
