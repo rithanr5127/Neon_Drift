@@ -17,6 +17,36 @@
   const REPLAY_SPEEDS = Object.freeze([0.5, 1.0, 1.5, 2.0]);
   const REPLAY_CAMERAS = Object.freeze(["auto", "chase", "trackside"]);
 
+  const EFFECTS_QUALITY_PROFILES = Object.freeze({
+    low: {
+      id: "low",
+      label: "Low",
+      vfxScale: 0.45,
+      glowMult: 0.35,
+      speedLinesMax: 0,
+      complexCollectibles: false,
+      boostShockwaves: false,
+    },
+    medium: {
+      id: "medium",
+      label: "Medium",
+      vfxScale: 0.78,
+      glowMult: 0.72,
+      speedLinesMax: 24,
+      complexCollectibles: true,
+      boostShockwaves: true,
+    },
+    high: {
+      id: "high",
+      label: "High",
+      vfxScale: 1.0,
+      glowMult: 1.2,
+      speedLinesMax: 44,
+      complexCollectibles: true,
+      boostShockwaves: true,
+    },
+  });
+
   /**
    * Selectable game modes. Campaign preserves original progressive gameplay unchanged.
    */
@@ -615,6 +645,7 @@
         sfxVolume: 0.85,
         muted: false,
         vfxIntensity: 1.0,
+        effectsQuality: "high",
         screenShake: true,
         reducedMotion: systemReducedMotion,
         highContrastHud: false,
@@ -678,6 +709,12 @@
             }
             if (typeof parsed.vfxIntensity === "number") {
               this.data.vfxIntensity = clamp(parsed.vfxIntensity, 0, 1);
+            }
+            if (
+              typeof parsed.effectsQuality === "string" &&
+              parsed.effectsQuality in EFFECTS_QUALITY_PROFILES
+            ) {
+              this.data.effectsQuality = parsed.effectsQuality;
             }
             if (typeof parsed.screenShake === "boolean") {
               this.data.screenShake = parsed.screenShake;
@@ -3748,6 +3785,7 @@
       this.resizeObserver = null;
       this.visualSettings = {
         vfxIntensity: 1.0,
+        effectsQuality: "high",
         reducedMotion: false,
         highContrastHud: false,
         weatherLightning: true,
@@ -3759,6 +3797,19 @@
       this.collisionVignetteGrad = null;
       this.headlightGrad = null;
       this.fogVignetteGrads = {};
+
+      // Pre-allocated peripheral speed-line pool (zero per-frame allocations)
+      this.speedLines = [];
+      for (let i = 0; i < 48; i += 1) {
+        this.speedLines.push({
+          angle: (i / 48) * Math.PI * 2 + (i % 3) * 0.04,
+          phase: (i * 0.37) % 1,
+          inner: 0.56 + (i % 5) * 0.035,
+          len: 0.14 + (i % 4) * 0.045,
+          width: 1.1 + (i % 3) * 0.45,
+          isMagenta: i % 3 === 0,
+        });
+      }
 
       // Pre-allocated screen-space rain drop pool (zero per-frame allocations)
       this.rainPool = [];
@@ -3847,6 +3898,10 @@
 
     setVisualSettings(settings) {
       this.visualSettings.vfxIntensity = clamp(Number(settings.vfxIntensity), 0, 1);
+      this.visualSettings.effectsQuality =
+        settings.effectsQuality in EFFECTS_QUALITY_PROFILES
+          ? settings.effectsQuality
+          : "high";
       this.visualSettings.reducedMotion = Boolean(settings.reducedMotion);
       this.visualSettings.highContrastHud = Boolean(settings.highContrastHud);
       this.visualSettings.weatherLightning =
@@ -3873,10 +3928,25 @@
       }
     }
 
+    getQualityProfile() {
+      return (
+        EFFECTS_QUALITY_PROFILES[this.visualSettings.effectsQuality] ||
+        EFFECTS_QUALITY_PROFILES.high
+      );
+    }
+
     getEffectiveVfx() {
-      return this.visualSettings.reducedMotion
-        ? Math.min(this.visualSettings.vfxIntensity, 0.35)
-        : this.visualSettings.vfxIntensity;
+      const q = this.getQualityProfile();
+      const combined = this.visualSettings.vfxIntensity * q.vfxScale;
+      return this.visualSettings.reducedMotion ? Math.min(combined, 0.35) : combined;
+    }
+
+    getGlowMultiplier() {
+      if (this.visualSettings.reducedMotion || this.visualSettings.highContrastHud) {
+        return 0;
+      }
+      const q = this.getQualityProfile();
+      return this.visualSettings.vfxIntensity * q.glowMult;
     }
 
     bindResize() {
@@ -4074,7 +4144,7 @@
           ctx.fillRect(0, 0, w, h);
           ctx.restore();
         }
-      } else if (car.isBoosting && state === GAME_STATES.PLAYING && this.boostVignetteGrad) {
+      } else if (car.isBoosting && (state === GAME_STATES.PLAYING || state === GAME_STATES.REPLAY) && this.boostVignetteGrad) {
         const vfxScale = this.getEffectiveVfx();
         if (vfxScale > 0.02) {
           ctx.save();
@@ -4083,6 +4153,24 @@
           ctx.fillRect(0, 0, w, h);
           ctx.restore();
         }
+      }
+
+      this.drawSpeedLines(ctx, w, h, car, sim, state);
+
+      if (sim.transitionTimer > 0 && state === GAME_STATES.PLAYING) {
+        this.drawTransitionSweep(ctx, w, h, level, sim);
+      }
+
+      if (state === GAME_STATES.WIN || state === GAME_STATES.LEVEL_COMPLETE) {
+        ctx.save();
+        ctx.fillStyle = "rgba(0, 245, 255, 0.06)";
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
+      } else if (state === GAME_STATES.GAME_OVER) {
+        ctx.save();
+        ctx.fillStyle = "rgba(255, 20, 90, 0.09)";
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
       }
 
       if (state !== GAME_STATES.MENU) {
@@ -4237,10 +4325,21 @@
       if (this.track.innerPath) ctx.stroke(this.track.innerPath);
 
       const vfxScale = this.getEffectiveVfx();
+      const glowMult = this.getGlowMultiplier();
       const hiContrast = this.visualSettings.highContrastHud;
 
-      ctx.lineWidth = hiContrast ? 4 : 2.5;
-      ctx.shadowBlur = hiContrast ? 0 : 10 * vfxScale;
+      if (!hiContrast && glowMult > 0.1) {
+        ctx.lineWidth = 8;
+        ctx.globalAlpha = clamp(0.18 * glowMult, 0.04, 0.25);
+        ctx.strokeStyle = level.accentPrimary;
+        if (this.track.outerPath) ctx.stroke(this.track.outerPath);
+        ctx.strokeStyle = level.accentSecondary;
+        if (this.track.innerPath) ctx.stroke(this.track.innerPath);
+        ctx.globalAlpha = 1;
+      }
+
+      ctx.lineWidth = hiContrast ? 4 : 2.6;
+      ctx.shadowBlur = hiContrast ? 0 : 12 * glowMult;
       ctx.strokeStyle = hiContrast ? "#00ffff" : level.accentPrimary;
       ctx.shadowColor = level.accentPrimary;
       if (this.track.outerPath) ctx.stroke(this.track.outerPath);
@@ -4655,28 +4754,48 @@
     }
 
     drawCollectibles(ctx, collectibles, time) {
+      const q = this.getQualityProfile();
+      const vfxScale = this.getEffectiveVfx();
+      const reduceMotion = this.visualSettings.reducedMotion;
       ctx.save();
       for (let i = 0; i < collectibles.length; i += 1) {
         const orb = collectibles[i];
         if (!orb.active) continue;
 
-        const pulse = 1 + 0.16 * Math.sin(time * 4.5 + orb.pulsePhase);
+        const phase = orb.pulsePhase || 0;
+        const pulse = reduceMotion ? 1 : 1 + 0.16 * Math.sin(time * 4.5 + phase);
+        const bobY = reduceMotion ? 0 : Math.sin(time * 3.4 + phase) * 2.4;
         const r = orb.radius * pulse;
 
         // Layered neon halo without creating CanvasGradients every frame
-        ctx.fillStyle = "rgba(255, 0, 204, 0.16)";
+        ctx.fillStyle = `rgba(255, 0, 204, ${(0.14 * Math.max(0.4, vfxScale)).toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(orb.x, orb.y, r * 1.85, 0, Math.PI * 2);
+        ctx.arc(orb.x, orb.y + bobY, r * 1.9, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = "rgba(0, 245, 255, 0.28)";
+        ctx.fillStyle = `rgba(0, 245, 255, ${(0.24 * Math.max(0.45, vfxScale)).toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(orb.x, orb.y, r * 1.2, 0, Math.PI * 2);
+        ctx.arc(orb.x, orb.y + bobY, r * 1.24, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.save();
-        ctx.translate(orb.x, orb.y);
-        ctx.rotate(time * 2.4 + orb.pulsePhase);
+        ctx.translate(orb.x, orb.y + bobY);
+
+        if (q.complexCollectibles && vfxScale > 0.2) {
+          ctx.save();
+          ctx.rotate(-time * 2.8 + phase);
+          ctx.strokeStyle = "rgba(255, 102, 223, 0.72)";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 1.1, 0, Math.PI * 0.72);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 1.1, Math.PI, Math.PI * 1.72);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.rotate((reduceMotion ? 0 : time * 2.4) + phase);
         ctx.fillStyle = "#eef9ff";
         ctx.strokeStyle = "#00f5ff";
         ctx.lineWidth = 2;
@@ -4688,6 +4807,16 @@
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
+
+        // Inner bright crystal core glint
+        ctx.fillStyle = "rgba(0, 245, 255, 0.65)";
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.34);
+        ctx.lineTo(r * 0.34, 0);
+        ctx.lineTo(0, r * 0.34);
+        ctx.lineTo(-r * 0.34, 0);
+        ctx.closePath();
+        ctx.fill();
         ctx.restore();
       }
       ctx.restore();
@@ -4867,10 +4996,38 @@
       ctx.save();
       for (let i = 0; i < particles.length; i += 1) {
         const p = particles[i];
-        ctx.fillStyle = `rgba(${p.rgb}, ${p.alpha.toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-        ctx.fill();
+        const aStr = p.alpha.toFixed(3);
+        ctx.fillStyle = `rgba(${p.rgb}, ${aStr})`;
+        ctx.strokeStyle = `rgba(${p.rgb}, ${aStr})`;
+        if (p.shape === "spark") {
+          const spd = Math.hypot(p.vx, p.vy) || 1;
+          const nx = p.vx / spd;
+          const ny = p.vy / spd;
+          const tail = Math.min(18, 4 + spd * 0.032) * Math.max(0.35, p.alpha);
+          ctx.lineWidth = Math.max(1.2, p.size * 0.72);
+          ctx.beginPath();
+          ctx.moveTo(p.x - nx * tail, p.y - ny * tail);
+          ctx.lineTo(p.x + nx * 2, p.y + ny * 2);
+          ctx.stroke();
+        } else if (p.shape === "diamond") {
+          const r = p.size * (0.7 + p.alpha * 0.55);
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y - r);
+          ctx.lineTo(p.x + r, p.y);
+          ctx.lineTo(p.x, p.y + r);
+          ctx.lineTo(p.x - r, p.y);
+          ctx.closePath();
+          ctx.fill();
+        } else if (p.shape === "ring") {
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size * (1.7 - p.alpha * 0.6), 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.restore();
     }
@@ -5090,30 +5247,64 @@
         ctx.restore();
       }
 
-      // 3. Thruster Flame
+      // 3. Thruster Flame & Multi-Stage Boost Plume
+      const qProfile = this.getQualityProfile();
+      const glowMult = this.getGlowMultiplier();
       const flameLen = isBoosting
-        ? 26 + Math.sin(time * 42) * 6
+        ? 30 + Math.sin(time * 44) * 6.5
         : speed > 40
           ? 9 + (speed / 540) * 9 + Math.sin(time * 28) * 2
           : 5;
       const flameColor = isBoosting ? "#ff00cc" : paint.primary;
       ctx.fillStyle = flameColor;
       ctx.shadowColor = flameColor;
-      ctx.shadowBlur = (isBoosting ? 16 : 9) * vfxScale;
+      ctx.shadowBlur = (isBoosting ? 18 : 9) * glowMult;
 
       for (const wy of [-7, 7]) {
         ctx.beginPath();
-        ctx.moveTo(-22, wy - 3);
-        ctx.lineTo(-22, wy + 3);
+        ctx.moveTo(-22, wy - 3.4);
+        ctx.lineTo(-22, wy + 3.4);
         ctx.lineTo(-22 - flameLen, wy);
         ctx.closePath();
         ctx.fill();
+
+        if (isBoosting && vfxScale > 0.15) {
+          // Bright cyan & white plasma inner jet core
+          ctx.fillStyle = "#00f5ff";
+          ctx.beginPath();
+          ctx.moveTo(-22, wy - 1.9);
+          ctx.lineTo(-22, wy + 1.9);
+          ctx.lineTo(-22 - flameLen * 0.66, wy);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.moveTo(-22, wy - 0.9);
+          ctx.lineTo(-22, wy + 0.9);
+          ctx.lineTo(-22 - flameLen * 0.34, wy);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = flameColor;
+        }
+      }
+
+      if (isBoosting && qProfile.boostShockwaves && !this.visualSettings.reducedMotion && vfxScale > 0.2) {
+        const pulse = (time * 9) % 1;
+        ctx.strokeStyle = `rgba(0, 245, 255, ${(0.75 * (1 - pulse)).toFixed(3)})`;
+        ctx.lineWidth = 1.6;
+        const bx = -24 - pulse * 18;
+        ctx.beginPath();
+        ctx.moveTo(bx + 4, -10);
+        ctx.lineTo(bx, 0);
+        ctx.lineTo(bx + 4, 10);
+        ctx.stroke();
       }
 
       // 4. Chassis Silhouette (Design Selection)
       const hullStroke = isDrifting ? "#ff66df" : paint.primary;
       ctx.shadowColor = hullStroke;
-      ctx.shadowBlur = 11 * vfxScale;
+      ctx.shadowBlur = 12 * glowMult;
       ctx.fillStyle = paint.body;
       ctx.strokeStyle = hullStroke;
       ctx.lineWidth = 2;
@@ -5390,20 +5581,91 @@
       ctx.restore();
     }
 
+    drawSpeedLines(ctx, w, h, car, sim, state) {
+      if (this.visualSettings.reducedMotion) return;
+      if (state !== GAME_STATES.PLAYING && state !== GAME_STATES.REPLAY) return;
+      const q = this.getQualityProfile();
+      const vfxScale = this.getEffectiveVfx();
+      if (q.speedLinesMax <= 0 || vfxScale <= 0.08) return;
+
+      const speedRatio = clamp((car.speed - 250) / 360, 0, 1);
+      const intensity = car.isBoosting ? Math.max(0.65, speedRatio) : speedRatio * 0.6;
+      if (intensity <= 0.04) return;
+
+      const lineCount = Math.min(this.speedLines.length, Math.round(q.speedLinesMax * intensity));
+      if (lineCount <= 0) return;
+
+      const cx = w * 0.5;
+      const cy = h * 0.5;
+      const halfDiag = Math.hypot(cx, cy);
+      ctx.save();
+      ctx.lineCap = "round";
+
+      for (let i = 0; i < lineCount; i += 1) {
+        const s = this.speedLines[i];
+        const cycle = (s.phase + sim.visualTime * (car.isBoosting ? 2.6 : 1.7)) % 1;
+        const r0 = halfDiag * (s.inner + cycle * 0.14);
+        const r1 = r0 + halfDiag * s.len * intensity;
+        const alpha = (1 - Math.abs(cycle * 2 - 1)) * 0.34 * intensity * vfxScale;
+        if (alpha <= 0.015) continue;
+        ctx.strokeStyle = s.isMagenta
+          ? `rgba(255, 0, 204, ${alpha.toFixed(3)})`
+          : `rgba(0, 245, 255, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = s.width;
+        const cos = Math.cos(s.angle);
+        const sin = Math.sin(s.angle);
+        ctx.beginPath();
+        ctx.moveTo(cx + cos * r0, cy + sin * r0);
+        ctx.lineTo(cx + cos * r1, cy + sin * r1);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    drawTransitionSweep(ctx, w, h, level, sim) {
+      if (this.visualSettings.reducedMotion) return;
+      const p = clamp(sim.transitionTimer / 0.72, 0, 1);
+      const scanY = (1 - p) * h;
+      ctx.save();
+      ctx.globalAlpha = p * 0.55;
+      ctx.fillStyle = "rgba(4, 8, 22, 0.35)";
+      ctx.fillRect(0, 0, w, p * h * 0.18);
+      ctx.fillStyle = level.accentPrimary || "#00f5ff";
+      ctx.fillRect(0, scanY - 2, w, 3);
+      ctx.fillStyle = level.accentSecondary || "#ff00cc";
+      ctx.fillRect(0, h - scanY, w, 2);
+      ctx.restore();
+    }
+
     drawLevelIntroBanner(ctx, w, h, level, bannerTimer, sim = null) {
       const alpha = clamp(bannerTimer / 0.6, 0, 1);
+      const slideOffset = this.visualSettings.reducedMotion
+        ? 0
+        : (1 - clamp((2.6 - bannerTimer) / 0.35, 0, 1)) * -18;
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = "rgba(7, 11, 26, 0.84)";
+      ctx.fillStyle = "rgba(7, 11, 26, 0.88)";
       ctx.strokeStyle = level.accentPrimary;
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.6;
 
-      const boxW = Math.min(460, w - 40);
-      const boxH = 56;
+      const boxW = Math.min(480, w - 40);
+      const boxH = 58;
       const bx = (w - boxW) * 0.5;
-      const by = 20;
+      const by = 20 + slideOffset;
       ctx.fillRect(bx, by, boxW, boxH);
       ctx.strokeRect(bx, by, boxW, boxH);
+
+      // Corner telemetry brackets
+      ctx.strokeStyle = level.accentSecondary || "#ff00cc";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(bx, by + 10);
+      ctx.lineTo(bx, by);
+      ctx.lineTo(bx + 10, by);
+      ctx.moveTo(bx + boxW - 10, by + boxH);
+      ctx.lineTo(bx + boxW, by + boxH);
+      ctx.lineTo(bx + boxW, by + boxH - 10);
+      ctx.stroke();
 
       const modeId = sim && sim.gameMode ? sim.gameMode : "campaign";
       const modeCfg = GAME_MODES[modeId] || GAME_MODES.campaign;
@@ -5823,6 +6085,7 @@
         settingSfxVolVal: document.getElementById("setting-sfx-volume-val"),
         settingVfx: document.getElementById("setting-vfx-intensity"),
         settingVfxVal: document.getElementById("setting-vfx-intensity-val"),
+        settingEffectsQuality: document.getElementById("setting-effects-quality"),
         settingShake: document.getElementById("setting-screen-shake"),
         settingReducedMotion: document.getElementById("setting-reduced-motion"),
         settingHighContrast: document.getElementById("setting-high-contrast"),
@@ -6037,6 +6300,13 @@
       if (this.el.settingVfx) {
         this.el.settingVfx.addEventListener("input", (e) => {
           this.handlers.onVfxChange(Number(e.currentTarget.value) / 100);
+        });
+      }
+      if (this.el.settingEffectsQuality) {
+        this.el.settingEffectsQuality.addEventListener("change", (e) => {
+          if (this.handlers.onEffectsQualityChange) {
+            this.handlers.onEffectsQualityChange(e.currentTarget.value);
+          }
         });
       }
       if (this.el.settingShake) {
@@ -6389,6 +6659,9 @@
       if (this.el.settingSfxVolVal) this.el.settingSfxVolVal.textContent = `${sfxPct}%`;
       if (this.el.settingVfx) this.el.settingVfx.value = String(vfxPct);
       if (this.el.settingVfxVal) this.el.settingVfxVal.textContent = `${vfxPct}%`;
+      if (this.el.settingEffectsQuality) {
+        this.el.settingEffectsQuality.value = settings.effectsQuality || "high";
+      }
 
       if (this.el.settingShake) this.el.settingShake.checked = Boolean(settings.screenShake);
       if (this.el.settingReducedMotion) {
@@ -7274,6 +7547,7 @@
         lastReplayId: null,
         visualTime: 0,
         bannerTimer: 0,
+        transitionTimer: 0,
         screenShake: 0,
         collisionFlash: 0,
         weatherId: "dry",
@@ -7461,6 +7735,11 @@
         },
         onVfxChange: (vfx) => {
           this.settings.update({ vfxIntensity: clamp(vfx, 0, 1) });
+        },
+        onEffectsQualityChange: (quality) => {
+          if (quality in EFFECTS_QUALITY_PROFILES) {
+            this.settings.update({ effectsQuality: quality });
+          }
         },
         onToggleShake: (enabled) => {
           this.settings.update({ screenShake: Boolean(enabled) });
@@ -7676,12 +7955,35 @@
           this.input.clear();
           this.audio.silenceDriveBus();
         }
-        if (nextState === GAME_STATES.LEVEL_COMPLETE) {
-          this.audio.playLevelComplete();
-        } else if (nextState === GAME_STATES.WIN) {
-          this.audio.playWin();
+        if (nextState === GAME_STATES.LEVEL_COMPLETE || nextState === GAME_STATES.WIN) {
+          if (nextState === GAME_STATES.LEVEL_COMPLETE) {
+            this.audio.playLevelComplete();
+          } else {
+            this.audio.playWin();
+          }
+          if (!this.settings.data.reducedMotion) {
+            const burstCount = this.getScaledEffectCount(nextState === GAME_STATES.WIN ? 24 : 16);
+            this.spawnRing(this.car.x, this.car.y, "0, 245, 255", 92);
+            for (let i = 0; i < burstCount; i += 1) {
+              const ang = (i / Math.max(1, burstCount)) * Math.PI * 2;
+              const spd = 85 + Math.random() * 145;
+              this.spawnParticle(
+                this.car.x,
+                this.car.y,
+                Math.cos(ang) * spd,
+                Math.sin(ang) * spd,
+                i % 3 === 0 ? "0, 245, 255" : i % 3 === 1 ? "255, 0, 204" : "255, 214, 10",
+                3.0,
+                0.75,
+                "diamond"
+              );
+            }
+          }
         } else if (nextState === GAME_STATES.GAME_OVER) {
           this.audio.playGameOver();
+          if (!this.settings.data.reducedMotion && this.renderer.getEffectiveVfx() > 0.08) {
+            this.sim.collisionFlash = Math.max(this.sim.collisionFlash, 0.75);
+          }
         }
         this.hud.syncState(
           nextState,
@@ -7958,6 +8260,7 @@
       this.sim.gameOverReason = "";
       this.syncActiveMissionToSim();
       this.sim.bannerTimer = 2.6;
+      this.sim.transitionTimer = this.settings.data.reducedMotion ? 0 : 0.72;
       this.sim.screenShake = 0;
       this.sim.collisionFlash = 0;
       this.sim.weatherTransitioned = false;
@@ -8656,7 +8959,7 @@
       return Math.max(1, Math.round(baseCount * scale));
     }
 
-    spawnParticle(x, y, vx, vy, rgb, size, life) {
+    spawnParticle(x, y, vx, vy, rgb, size, life, shape = "circle") {
       if (this.renderer.getEffectiveVfx() <= 0.04) return;
       if (this.sim.particles.length >= 240) {
         const reused = this.sim.particles.shift();
@@ -8669,6 +8972,7 @@
         reused.life = life;
         reused.maxLife = life;
         reused.alpha = 1;
+        reused.shape = shape;
         this.sim.particles.push(reused);
         return;
       }
@@ -8682,6 +8986,7 @@
         life,
         maxLife: life,
         alpha: 1,
+        shape,
       });
     }
 
@@ -8778,6 +9083,14 @@
       }
 
       if (state !== GAME_STATES.PLAYING) {
+        if (
+          state === GAME_STATES.WIN ||
+          state === GAME_STATES.LEVEL_COMPLETE ||
+          state === GAME_STATES.GAME_OVER
+        ) {
+          this.sim.visualTime += dt;
+          this.updateEffects(dt * 0.85);
+        }
         this.audio.update(dt, state, this.car, this.input);
         return;
       }
@@ -8785,6 +9098,7 @@
       this.sim.visualTime += dt;
       this.sim.elapsedTime += dt;
       this.sim.bannerTimer = Math.max(0, this.sim.bannerTimer - dt);
+      this.sim.transitionTimer = Math.max(0, (this.sim.transitionTimer || 0) - dt);
 
       const isCountdown =
         this.sim.gameMode === "campaign"
@@ -8971,7 +9285,8 @@
                 Math.sin(ang) * spd,
                 p % 2 === 0 ? "255, 42, 133" : "255, 180, 90",
                 2.8,
-                0.48
+                0.48,
+                "spark"
               );
             }
 
@@ -9023,7 +9338,8 @@
               -this.car.vy * 0.15 + spread,
               Math.random() < 0.5 ? "0, 245, 255" : "255, 0, 204",
               2.2,
-              0.38
+              0.38,
+              "spark"
             );
           }
         }
@@ -9059,16 +9375,19 @@
       const ex = this.car.x - cos * 24;
       const ey = this.car.y - sin * 24;
 
-      for (let i = 0; i < 2; i += 1) {
-        const jitter = (Math.random() - 0.5) * 70;
+      const count = this.getScaledEffectCount(3);
+      for (let i = 0; i < count; i += 1) {
+        const jitter = (Math.random() - 0.5) * 80;
+        const shape = i === 0 ? "spark" : i === 1 ? "diamond" : "circle";
         this.spawnParticle(
           ex,
           ey,
-          -cos * 160 + jitter,
-          -sin * 160 + jitter,
-          i === 0 ? "255, 0, 204" : "0, 245, 255",
-          2.6,
-          0.32
+          -cos * (165 + i * 25) + jitter,
+          -sin * (165 + i * 25) + jitter,
+          i === 0 ? "255, 0, 204" : i === 1 ? "0, 245, 255" : "255, 255, 255",
+          i === 2 ? 1.8 : 2.6,
+          0.34,
+          shape
         );
       }
     }
@@ -9524,8 +9843,9 @@
               Math.cos(ang) * spd,
               Math.sin(ang) * spd,
               p % 2 === 0 ? "0, 245, 255" : "255, 0, 204",
-              2.5,
-              0.45
+              2.6,
+              0.48,
+              p % 3 === 0 ? "diamond" : "spark"
             );
           }
 

@@ -519,6 +519,46 @@ body {
     0 0 32px rgba(255, 0, 204, 0.25);
 }
 
+.overlay-screen.is-active .panel--victory {
+  border-color: rgba(0, 245, 255, 0.65);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.78),
+    0 0 42px rgba(0, 245, 255, 0.28),
+    0 0 68px rgba(255, 0, 204, 0.16);
+  animation: victorySweep 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.overlay-screen.is-active .panel--danger {
+  animation: dangerLockdown 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes victorySweep {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.94);
+    filter: brightness(1.35);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes dangerLockdown {
+  0% {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+  45% {
+    transform: translateX(-3px) scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
 .title-badge {
   display: inline-flex;
   align-items: center;
@@ -1518,6 +1558,13 @@ body {
 
 .app-shell.is-reduced-motion .panel,
 .app-shell.is-reduced-motion .overlay-screen.is-active .panel,
+.app-shell.is-reduced-motion .overlay-screen.is-active .panel--victory,
+.app-shell.is-reduced-motion .overlay-screen.is-active .panel--danger {
+  animation: none !important;
+  transform: none !important;
+  transition: none !important;
+  filter: none !important;
+}
 .app-shell.is-reduced-motion .btn:hover:not(:disabled) {
   transform: none !important;
 }

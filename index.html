@@ -344,6 +344,15 @@
             <div class="settings-section">
               <h3 class="settings-section-title">VISUALS &amp; ACCESSIBILITY</h3>
 
+              <label class="setting-row" for="setting-effects-quality">
+                <span class="setting-label">Effects Quality</span>
+                <select class="setting-select" id="setting-effects-quality">
+                  <option value="low">Low (Performance)</option>
+                  <option value="medium">Medium (Balanced)</option>
+                  <option value="high" selected>High (Ultra Neon)</option>
+                </select>
+              </label>
+
               <label class="setting-row" for="setting-vfx-intensity">
                 <span class="setting-label">Visual Effects Intensity</span>
                 <div class="setting-control">
@@ -719,7 +728,7 @@
 
       <!-- LEVEL_COMPLETE Overlay -->
       <section class="overlay-screen" id="overlay-level-complete" aria-labelledby="level-complete-heading" hidden>
-        <div class="panel panel--compact">
+        <div class="panel panel--compact panel--victory">
           <span class="panel-eyebrow" id="summary-lc-status">SECTOR 01 OBJECTIVE ACHIEVED</span>
           <h2 class="panel-title title-neon-cyan" id="level-complete-heading">LEVEL COMPLETE</h2>
           <p class="panel-copy" id="summary-lc-subtitle">Drift training complete. Ready for Neon Challenge.</p>
@@ -753,7 +762,7 @@
 
       <!-- WIN Overlay -->
       <section class="overlay-screen" id="overlay-win" aria-labelledby="win-heading" hidden>
-        <div class="panel panel--compact">
+        <div class="panel panel--compact panel--victory">
           <span class="panel-eyebrow" id="summary-win-eyebrow">ALL SECTORS CONQUERED</span>
           <h2 class="panel-title title-neon-magenta" id="win-heading">VICTORY</h2>
           <p class="panel-copy" id="summary-win-subtitle">All 4 Neon Drift sectors conquered!</p>

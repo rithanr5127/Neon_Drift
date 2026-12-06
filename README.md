@@ -156,6 +156,13 @@ Accessible from the **Main Menu**, **Pause Menu** (`Replays`), and post-race com
 - **Cinematic Cameras**: Switch between **Auto Cine** (tighter apex framing during highlight moments and wide panoramic straights), **Chase**, and broadcast **Trackside** vantage angles.
 - **Library Management & Record Isolation**: Delete individual replays or clear the entire archive from `#overlay-replays`. Replays run strictly inside `GAME_STATES.REPLAY` and never mutate personal records, ghosts, missions, or unlocked achievements.
 
+### Advanced Visual Presentation
+Upgrades visual polish while preserving **NEON DRIFT**'s cyan/magenta palette and razor-sharp road visibility:
+- **Adjustable Effects Quality (`Low` / `Medium` / `High`)**: Configurable in **Settings** (`#setting-effects-quality`) and persisted locally, scaling multi-pass neon glow bloom, collectible orbital arcs, thruster shockwaves, and peripheral speed lines.
+- **Controlled Speed Lines & Multi-Stage Boost**: High-speed runs and active Nitro Boost render peripheral radial velocity streaks safely outside the inner gameplay viewport alongside three-stage plasma thruster plumes and shaped spark/diamond embers.
+- **Polished Level Transitions & Collectibles**: Energy Cores feature dual-diamond sheen, bobbing, and counter-rotating orbital arcs; level launches run a subtle neon transition sweep and animated intro banner.
+- **Cinematic End States**: **Victory** (`WIN` / `LEVEL_COMPLETE`) bursts celebratory diamond confetti embers and radial panel glow (`panel--victory`), while **Game Over** (`panel--danger`) triggers a lockdown shake/vignette — all automatically softened when **Reduced Motion** is enabled.
+
 ## Levels & Objectives
 
 ### Level 01 — DRIFT TRAINING
