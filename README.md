@@ -79,6 +79,12 @@ Every circuit features a 5-layer depth environment kept strictly separated from 
 - **Layer 3 & 4 (Track Rails & Gameplay Plane)**: Clear outer/inner neon track boundaries, gameplay cores, blockers, and drift particles
 - **Layer 5 (Holograms & Neon Ads)**: Floating wireframe holograms and animated marquee roadside billboards tailored per circuit (`DRIFT // LAB`, `NEON CORP`, `HELIX SYNC`, `OVERDRIVE`)
 
+### Weather & Road Condition System
+Optional atmospheric weather and predictable surface-grip conditions configured per level or overridden in Settings (`Auto`, `Clear / Dry`, `Neon Fog`, `Cyber Rain`, `Ion Storm`):
+- **Road Grip & Handling**: `Dry (100%)`, `Neon Fog (94%)`, `Cyber Rain (86%)`, and `Ion Storm (82%)` subtly tune lateral grip and cornering sustain while keeping steering fair and responsive.
+- **Rain, Fog & Wet Asphalt**: Pooled diagonal rain streaks, ground splash ripples, subtle road specular sheen, and outer-perimeter atmospheric fog gradients keep obstacles and cores unobstructed.
+- **Optional Lightning & Change Alerts**: Ion Storm sectors trigger optional lightning flashes/bolts (disabled automatically in Reduced Motion mode), while mid-sector weather shifts trigger HUD Condition badge updates and on-screen road-condition banners.
+
 ## Levels & Objectives
 
 ### Level 01 — DRIFT TRAINING

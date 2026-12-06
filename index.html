@@ -56,6 +56,11 @@
           </div>
         </div>
 
+        <div class="hud-card hud-card--weather" data-metric="weather" id="hud-card-weather" data-weather="dry" title="Current Weather &amp; Road Grip">
+          <span class="hud-label">CONDITION</span>
+          <span class="hud-value hud-value--cyan" id="hud-weather">DRY • 100%</span>
+        </div>
+
         <div class="hud-card hud-card--gamepad" data-metric="gamepad" id="hud-card-gamepad" title="Gamepad Connection Status">
           <span class="hud-label">CONTROLLER</span>
           <span class="hud-value hud-gamepad-row">
@@ -290,6 +295,22 @@
               <label class="setting-row setting-row--toggle" for="setting-high-contrast">
                 <span class="setting-label">High-Contrast HUD Mode</span>
                 <input type="checkbox" class="setting-checkbox" id="setting-high-contrast" />
+              </label>
+
+              <label class="setting-row" for="setting-weather-mode">
+                <span class="setting-label">Weather Condition</span>
+                <select class="setting-select" id="setting-weather-mode">
+                  <option value="auto">Auto (Per Level)</option>
+                  <option value="dry">Clear / Dry</option>
+                  <option value="mist">Neon Fog</option>
+                  <option value="rain">Cyber Rain</option>
+                  <option value="storm">Ion Storm</option>
+                </select>
+              </label>
+
+              <label class="setting-row setting-row--toggle" for="setting-lightning">
+                <span class="setting-label">Storm Lightning</span>
+                <input type="checkbox" class="setting-checkbox" id="setting-lightning" checked />
               </label>
             </div>
           </div>

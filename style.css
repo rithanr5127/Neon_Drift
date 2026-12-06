@@ -158,6 +158,30 @@ body {
   border-color: rgba(255, 0, 204, 0.28);
 }
 
+.hud-card--weather {
+  min-width: 124px;
+  border-color: rgba(0, 245, 255, 0.28);
+  transition: border-color 220ms ease, box-shadow 220ms ease, background 220ms ease;
+}
+
+.hud-card--weather[data-weather="mist"] {
+  border-color: rgba(157, 78, 221, 0.45);
+}
+
+.hud-card--weather[data-weather="rain"] {
+  border-color: rgba(0, 175, 255, 0.55);
+}
+
+.hud-card--weather[data-weather="storm"] {
+  border-color: rgba(255, 0, 204, 0.6);
+  background: rgba(34, 10, 44, 0.72);
+}
+
+.hud-card--weather.is-weather-shift {
+  border-color: #ffea00;
+  box-shadow: 0 0 18px rgba(255, 234, 0, 0.55);
+}
+
 .hud-card--gamepad {
   min-width: 120px;
   border-color: rgba(142, 164, 200, 0.24);
@@ -1215,6 +1239,23 @@ body {
   color: var(--neon-cyan);
   min-width: 38px;
   text-align: right;
+}
+
+.setting-select {
+  appearance: none;
+  background: rgba(8, 14, 34, 0.92);
+  color: var(--text-primary);
+  border: 1px solid rgba(0, 245, 255, 0.38);
+  border-radius: var(--radius-sm);
+  padding: 0.34rem 0.65rem;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.setting-select:focus-visible {
+  outline: 2px solid var(--neon-cyan);
+  outline-offset: 2px;
 }
 
 .setting-checkbox {

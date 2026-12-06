@@ -41,6 +41,7 @@
       energyTarget: 6,
       energyOrbCount: 8,
       orbRespawnTime: 6.5,
+      weather: { initial: "dry", shiftWeather: null, shiftProgress: 0 },
       controlPoints: [
         { x: -120, y: -250 },
         { x: 180, y: -250 },
@@ -77,6 +78,7 @@
       energyTarget: 10,
       energyOrbCount: 14,
       orbRespawnTime: 6.0,
+      weather: { initial: "mist", shiftWeather: "rain", shiftProgress: 0.5 },
       controlPoints: [
         { x: -180, y: -575 },
         { x: 320, y: -575 },
@@ -118,6 +120,7 @@
       energyOrbCount: 16,
       orbRespawnTime: 5.8,
       routeStyle: "helix",
+      weather: { initial: "rain", shiftWeather: "storm", shiftProgress: 0.5 },
       controlPoints: [
         { x: -240, y: -620 },
         { x: 360, y: -620 },
@@ -159,6 +162,7 @@
       energyOrbCount: 18,
       orbRespawnTime: 5.5,
       routeStyle: "reactor",
+      weather: { initial: "storm", shiftWeather: null, shiftProgress: 0 },
       controlPoints: [
         { x: -220, y: -680 },
         { x: 380, y: -680 },
@@ -235,6 +239,77 @@
     },
   });
 
+  /**
+   * Weather and road surface condition profiles.
+   * Balances noticeable drift feedback with predictable vehicle control.
+   */
+  const WEATHER_PROFILES = Object.freeze({
+    dry: {
+      id: "dry",
+      label: "DRY",
+      roadLabel: "DRY ASPHALT",
+      badgeText: "DRY • 100%",
+      alertCopy: "CLEAR CONDITIONS • 100% ROAD GRIP",
+      accentColor: "#00f5ff",
+      rainDensity: 0,
+      fogAlpha: 0,
+      fogRgb: "0, 200, 255",
+      lightningEnabled: false,
+      wetSheen: 0,
+      gripMult: 1.0,
+      steerMult: 1.0,
+      brakeMult: 1.0,
+    },
+    mist: {
+      id: "mist",
+      label: "FOG",
+      roadLabel: "NEON MIST",
+      badgeText: "FOG • 94%",
+      alertCopy: "ATMOSPHERIC FOG • DAMP 94% GRIP",
+      accentColor: "#c78bff",
+      rainDensity: 0,
+      fogAlpha: 0.24,
+      fogRgb: "130, 82, 235",
+      lightningEnabled: false,
+      wetSheen: 0.35,
+      gripMult: 0.94,
+      steerMult: 0.98,
+      brakeMult: 0.96,
+    },
+    rain: {
+      id: "rain",
+      label: "RAIN",
+      roadLabel: "WET ASPHALT",
+      badgeText: "WET • 86%",
+      alertCopy: "CYBER RAIN • WET ROAD 86% GRIP",
+      accentColor: "#38b6ff",
+      rainDensity: 0.65,
+      fogAlpha: 0.18,
+      fogRgb: "0, 170, 255",
+      lightningEnabled: false,
+      wetSheen: 0.72,
+      gripMult: 0.86,
+      steerMult: 0.94,
+      brakeMult: 0.92,
+    },
+    storm: {
+      id: "storm",
+      label: "STORM",
+      roadLabel: "ION STORM SLICK",
+      badgeText: "STORM • 82%",
+      alertCopy: "ION STORM • SLICK ROAD 82% GRIP",
+      accentColor: "#ff66df",
+      rainDensity: 1.0,
+      fogAlpha: 0.28,
+      fogRgb: "245, 58, 175",
+      lightningEnabled: true,
+      wetSheen: 0.95,
+      gripMult: 0.82,
+      steerMult: 0.92,
+      brakeMult: 0.9,
+    },
+  });
+
   function clamp(val, min, max) {
     return Math.max(min, Math.min(max, val));
   }
@@ -306,6 +381,8 @@
         screenShake: true,
         reducedMotion: systemReducedMotion,
         highContrastHud: false,
+        weatherMode: "auto",
+        weatherLightning: true,
         keyBindings: {
           accelerate: "KeyW",
           brake: "KeyS",
@@ -371,6 +448,15 @@
             }
             if (typeof parsed.highContrastHud === "boolean") {
               this.data.highContrastHud = parsed.highContrastHud;
+            }
+            if (
+              typeof parsed.weatherMode === "string" &&
+              (parsed.weatherMode === "auto" || parsed.weatherMode in WEATHER_PROFILES)
+            ) {
+              this.data.weatherMode = parsed.weatherMode;
+            }
+            if (typeof parsed.weatherLightning === "boolean") {
+              this.data.weatherLightning = parsed.weatherLightning;
             }
             if (parsed.keyBindings && typeof parsed.keyBindings === "object") {
               for (const action of Object.keys(this.data.keyBindings)) {
@@ -2211,7 +2297,14 @@
       return this.wheelPositions;
     }
 
-    update(dt, input, sim, callbacks, difficulty = DIFFICULTY_PROFILES.normal) {
+    update(
+      dt,
+      input,
+      sim,
+      callbacks,
+      difficulty = DIFFICULTY_PROFILES.normal,
+      weather = WEATHER_PROFILES.dry
+    ) {
       const throttle = input.isAccelerating() ? 1 : 0;
       const brake = input.isBraking() ? 1 : 0;
       const steerInput = input.getSteerAxis();
@@ -2248,7 +2341,8 @@
         steerFactor *
         reverseSign *
         (initiatingSlide ? 3.45 : 2.85) *
-        difficulty.steerAssistMult;
+        difficulty.steerAssistMult *
+        weather.steerMult;
 
       this.angularVel +=
         (targetTurnRate - this.angularVel) * Math.min(1, 14 * dt);
@@ -2271,9 +2365,9 @@
 
       if (brake > 0) {
         if (forwardSpeed > 25) {
-          forwardSpeed = Math.max(0, forwardSpeed - 980 * dt);
+          forwardSpeed = Math.max(0, forwardSpeed - 980 * weather.brakeMult * dt);
         } else {
-          forwardSpeed = Math.max(-190, forwardSpeed - 340 * dt);
+          forwardSpeed = Math.max(-190, forwardSpeed - 340 * weather.brakeMult * dt);
         }
       }
 
@@ -2287,7 +2381,8 @@
       }
 
       const baseLateralGrip = initiatingSlide ? 3.1 : steerInput === 0 ? 11.5 : 10.5;
-      const lateralGrip = baseLateralGrip * difficulty.gripAssistMult;
+      const lateralGrip =
+        baseLateralGrip * difficulty.gripAssistMult * weather.gripMult;
       lateralSpeed *= Math.exp(-lateralGrip * dt);
 
       const maxLateral = Math.max(85, Math.abs(forwardSpeed) * 0.68);
@@ -2393,12 +2488,26 @@
         vfxIntensity: 1.0,
         reducedMotion: false,
         highContrastHud: false,
+        weatherLightning: true,
       };
 
       // Cached screen-space gradients (rebuilt only on resize)
       this.boostVignetteGrad = null;
       this.collisionVignetteGrad = null;
       this.headlightGrad = null;
+      this.fogVignetteGrads = {};
+
+      // Pre-allocated screen-space rain drop pool (zero per-frame allocations)
+      this.rainPool = [];
+      for (let i = 0; i < 96; i += 1) {
+        this.rainPool.push({
+          nx: (i * 0.61803398875) % 1,
+          ny: (i * 0.38196601125) % 1,
+          speed: 1.15 + (i % 5) * 0.22,
+          len: 14 + (i % 4) * 5,
+          alpha: 0.16 + (i % 3) * 0.08,
+        });
+      }
 
       this.bindResize();
       this.resize();
@@ -2445,6 +2554,24 @@
       hitGrad.addColorStop(0, "rgba(0, 0, 0, 0)");
       hitGrad.addColorStop(1, "rgba(255, 30, 100, 0.45)");
       this.collisionVignetteGrad = hitGrad;
+
+      // Cache radial atmospheric fog gradients so obstacles/orbs at screen center stay crisp
+      this.fogVignetteGrads = {};
+      for (const wp of Object.values(WEATHER_PROFILES)) {
+        if (wp.fogAlpha <= 0) continue;
+        const fg = ctx.createRadialGradient(
+          w * 0.5,
+          h * 0.5,
+          Math.min(w, h) * 0.26,
+          w * 0.5,
+          h * 0.5,
+          rOuter
+        );
+        fg.addColorStop(0, `rgba(${wp.fogRgb}, 0)`);
+        fg.addColorStop(0.55, `rgba(${wp.fogRgb}, ${(wp.fogAlpha * 0.42).toFixed(3)})`);
+        fg.addColorStop(1, `rgba(${wp.fogRgb}, ${wp.fogAlpha.toFixed(3)})`);
+        this.fogVignetteGrads[wp.id] = fg;
+      }
     }
 
     setTrack(track) {
@@ -2459,6 +2586,8 @@
       this.visualSettings.vfxIntensity = clamp(Number(settings.vfxIntensity), 0, 1);
       this.visualSettings.reducedMotion = Boolean(settings.reducedMotion);
       this.visualSettings.highContrastHud = Boolean(settings.highContrastHud);
+      this.visualSettings.weatherLightning =
+        settings.weatherLightning === undefined ? true : Boolean(settings.weatherLightning);
     }
 
     getEffectiveVfx() {
@@ -2572,7 +2701,7 @@
       this.drawWorldGrid(ctx, w, h, level);
       this.drawGroundLightPanels(ctx, level, envTime);
       this.drawRoadsideBuildings(ctx, level, envTime);
-      this.drawTrack(ctx, level);
+      this.drawTrack(ctx, level, sim);
       this.drawTireMarks(ctx, sim.tireMarks);
       this.drawCollectibles(ctx, sim.collectibles, sim.visualTime);
       this.drawObstacles(ctx, sim.obstacles, sim.visualTime);
@@ -2584,6 +2713,17 @@
       this.drawRoadsideBillboards(ctx, level, envTime);
 
       ctx.restore();
+
+      const weather = sim.weatherProfile || WEATHER_PROFILES.dry;
+      if (weather.rainDensity > 0) {
+        this.drawRainOverlay(ctx, w, h, sim, weather);
+      }
+      if (weather.fogAlpha > 0) {
+        this.drawFogOverlay(ctx, w, h, weather);
+      }
+      if (sim.lightningFlash > 0.02) {
+        this.drawLightningOverlay(ctx, w, h, sim);
+      }
 
       if (sim.collisionFlash > 0.02 && !this.visualSettings.reducedMotion && this.collisionVignetteGrad) {
         const vfxScale = this.getEffectiveVfx();
@@ -2614,6 +2754,9 @@
 
       if (sim.bannerTimer > 0 && state === GAME_STATES.PLAYING) {
         this.drawLevelIntroBanner(ctx, w, h, level, sim.bannerTimer);
+      }
+      if (sim.weatherAlertTimer > 0 && state === GAME_STATES.PLAYING) {
+        this.drawWeatherShiftBanner(ctx, w, h, sim);
       }
 
       this.drawCanvasTelemetry(ctx, w, h, state, level);
@@ -2668,12 +2811,24 @@
       ctx.restore();
     }
 
-    drawTrack(ctx, level) {
+    drawTrack(ctx, level, sim) {
       ctx.save();
 
       ctx.fillStyle = level.roadColor || "#0b1024";
       if (this.track.roadPath) {
         ctx.fill(this.track.roadPath, "evenodd");
+      }
+
+      const weather = sim && sim.weatherProfile ? sim.weatherProfile : WEATHER_PROFILES.dry;
+      if (weather.wetSheen > 0 && this.track.centerPath) {
+        const wetAlpha = clamp(weather.wetSheen * 0.14, 0.04, 0.14);
+        ctx.strokeStyle = `rgba(110, 215, 255, ${wetAlpha.toFixed(3)})`;
+        ctx.lineWidth = this.track.roadHalfWidth * 0.88;
+        ctx.stroke(this.track.centerPath);
+
+        ctx.strokeStyle = `rgba(255, 0, 204, ${(wetAlpha * 0.55).toFixed(3)})`;
+        ctx.lineWidth = this.track.roadHalfWidth * 0.34;
+        ctx.stroke(this.track.centerPath);
       }
 
       ctx.strokeStyle = "rgba(220, 242, 255, 0.16)";
@@ -3458,6 +3613,117 @@
       ctx.restore();
     }
 
+    drawRainOverlay(ctx, w, h, sim, weather) {
+      const vfxScale = this.getEffectiveVfx();
+      if (vfxScale <= 0.05) return;
+
+      const activeCount = Math.max(
+        12,
+        Math.round(this.rainPool.length * weather.rainDensity * (0.45 + 0.55 * vfxScale))
+      );
+      const freezeRain = this.visualSettings.reducedMotion;
+      const timeSec = freezeRain ? 0 : sim.visualTime;
+
+      ctx.save();
+      ctx.strokeStyle =
+        weather.id === "storm" ? "rgba(175, 225, 255, 0.45)" : "rgba(120, 225, 255, 0.36)";
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+
+      for (let i = 0; i < activeCount; i += 1) {
+        const drop = this.rainPool[i];
+        const rx = ((drop.nx - timeSec * 0.18 * drop.speed) % 1 + 1) % 1;
+        const ry = ((drop.ny + timeSec * 0.92 * drop.speed) % 1 + 1) % 1;
+        const sx = rx * w;
+        const sy = ry * h;
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx - drop.len * 0.28, sy + drop.len);
+      }
+      ctx.stroke();
+
+      // Subtle pavement rain splash rings along outer periphery
+      if (!freezeRain && weather.wetSheen >= 0.7) {
+        ctx.strokeStyle = "rgba(0, 245, 255, 0.22)";
+        ctx.lineWidth = 1;
+        const splashCount = Math.min(10, Math.round(8 * weather.rainDensity));
+        for (let s = 0; s < splashCount; s += 1) {
+          const drop = this.rainPool[s * 7];
+          const phase = (timeSec * 2.1 + drop.nx * 5) % 1;
+          const rad = 3 + phase * 10;
+          ctx.globalAlpha = (1 - phase) * 0.3 * vfxScale;
+          ctx.beginPath();
+          ctx.arc(drop.nx * w, drop.ny * h, rad, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    drawFogOverlay(ctx, w, h, weather) {
+      const grad = this.fogVignetteGrads[weather.id];
+      if (!grad) return;
+      const vfxScale = Math.max(0.35, this.getEffectiveVfx());
+
+      ctx.save();
+      ctx.globalAlpha = vfxScale;
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
+
+    drawLightningOverlay(ctx, w, h, sim) {
+      if (this.visualSettings.reducedMotion || !this.visualSettings.weatherLightning) return;
+      const vfxScale = this.getEffectiveVfx();
+      if (vfxScale <= 0.08) return;
+
+      const intensity = clamp(sim.lightningFlash * vfxScale, 0, 1);
+      ctx.save();
+      ctx.fillStyle = `rgba(215, 242, 255, ${(intensity * 0.22).toFixed(3)})`;
+      ctx.fillRect(0, 0, w, h);
+
+      const bolt = sim.lightningBolt;
+      if (bolt && bolt.length >= 2) {
+        ctx.strokeStyle = `rgba(220, 248, 255, ${(intensity * 0.82).toFixed(3)})`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        for (let i = 0; i < bolt.length; i += 1) {
+          const bx = bolt[i].nx * w;
+          const by = bolt[i].ny * h;
+          if (i === 0) ctx.moveTo(bx, by);
+          else ctx.lineTo(bx, by);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    drawWeatherShiftBanner(ctx, w, h, sim) {
+      const weather = sim.weatherProfile || WEATHER_PROFILES.dry;
+      const alpha = clamp(sim.weatherAlertTimer / 0.55, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(8, 12, 28, 0.88)";
+      ctx.strokeStyle = weather.accentColor;
+      ctx.lineWidth = 1.6;
+
+      const boxW = Math.min(420, w - 36);
+      const boxH = 44;
+      const bx = (w - boxW) * 0.5;
+      const by = sim.bannerTimer > 0 ? 84 : 20;
+      ctx.fillRect(bx, by, boxW, boxH);
+      ctx.strokeRect(bx, by, boxW, boxH);
+
+      ctx.textAlign = "center";
+      ctx.font = '700 12px "Cascadia Code", Consolas, monospace';
+      ctx.fillStyle = weather.accentColor;
+      ctx.fillText(`ROAD CONDITION // ${weather.roadLabel}`, w * 0.5, by + 18);
+
+      ctx.font = '600 10.5px "Cascadia Code", Consolas, monospace';
+      ctx.fillStyle = "#e8f4ff";
+      ctx.fillText(weather.alertCopy, w * 0.5, by + 35);
+      ctx.restore();
+    }
+
     drawMinimap(ctx, w, h, car, collectibles, obstacles, level) {
       const mapW = 148;
       const mapH = 108;
@@ -3550,6 +3816,7 @@
       this.scorePulseTimer = 0;
       this.boostPulseTimer = 0;
       this.livesPulseTimer = 0;
+      this.weatherPulseTimer = 0;
       this.pendingLevelIndex = 0;
 
       this._lastTelemetry = {
@@ -3561,6 +3828,7 @@
         boostEmpty: null,
         gamepadConnected: null,
         gamepadLabel: "",
+        weatherId: "",
         lowTime: null,
         lowTimePulse: null,
         lowLives: null,
@@ -3582,12 +3850,14 @@
         boostFill: document.getElementById("hud-boost-fill"),
         boostBarWrap: document.getElementById("hud-boost-bar-wrap"),
         gamepadText: document.getElementById("hud-gamepad"),
+        weatherText: document.getElementById("hud-weather"),
 
         cardObjective: document.getElementById("hud-card-objective"),
         cardLives: document.getElementById("hud-card-lives"),
         cardScore: document.getElementById("hud-card-score"),
         cardTimer: document.getElementById("hud-card-timer"),
         cardBoost: document.getElementById("hud-card-boost"),
+        cardWeather: document.getElementById("hud-card-weather"),
         cardGamepad: document.getElementById("hud-card-gamepad"),
 
         menuSelectedLevel: document.getElementById("menu-selected-level"),
@@ -3652,6 +3922,8 @@
         settingShake: document.getElementById("setting-screen-shake"),
         settingReducedMotion: document.getElementById("setting-reduced-motion"),
         settingHighContrast: document.getElementById("setting-high-contrast"),
+        settingWeatherMode: document.getElementById("setting-weather-mode"),
+        settingLightning: document.getElementById("setting-lightning"),
         keybindStatus: document.getElementById("keybind-status"),
         keybindButtons: {
           accelerate: document.getElementById("bind-accelerate"),
@@ -3790,6 +4062,20 @@
           this.handlers.onToggleHighContrast(Boolean(e.currentTarget.checked));
         });
       }
+      if (this.el.settingWeatherMode) {
+        this.el.settingWeatherMode.addEventListener("change", (e) => {
+          if (this.handlers.onWeatherModeChange) {
+            this.handlers.onWeatherModeChange(e.currentTarget.value);
+          }
+        });
+      }
+      if (this.el.settingLightning) {
+        this.el.settingLightning.addEventListener("change", (e) => {
+          if (this.handlers.onToggleLightning) {
+            this.handlers.onToggleLightning(Boolean(e.currentTarget.checked));
+          }
+        });
+      }
 
       for (const [action, btn] of Object.entries(this.el.keybindButtons)) {
         if (!btn) continue;
@@ -3850,6 +4136,13 @@
       }
       if (this.el.settingHighContrast) {
         this.el.settingHighContrast.checked = Boolean(settings.highContrastHud);
+      }
+      if (this.el.settingWeatherMode) {
+        this.el.settingWeatherMode.value = settings.weatherMode || "auto";
+      }
+      if (this.el.settingLightning) {
+        this.el.settingLightning.checked =
+          settings.weatherLightning === undefined ? true : Boolean(settings.weatherLightning);
       }
 
       if (this.el.appShell) {
@@ -3989,6 +4282,30 @@
         if (this.livesPulseTimer <= 0) {
           this.el.cardLives.classList.remove("is-danger-pulse");
         }
+      }
+      if (this.weatherPulseTimer > 0) {
+        this.weatherPulseTimer -= dt;
+        if (this.weatherPulseTimer <= 0 && this.el.cardWeather) {
+          this.el.cardWeather.classList.remove("is-weather-shift");
+        }
+      }
+    }
+
+    updateWeatherStatus(weather, pulseShift = false) {
+      const cache = this._lastTelemetry;
+      const wp = weather || WEATHER_PROFILES.dry;
+      if (cache.weatherId !== wp.id) {
+        cache.weatherId = wp.id;
+        if (this.el.weatherText) {
+          this.el.weatherText.textContent = wp.badgeText;
+        }
+        if (this.el.cardWeather) {
+          this.el.cardWeather.dataset.weather = wp.id;
+        }
+      }
+      if (pulseShift && this.el.cardWeather) {
+        this.weatherPulseTimer = 1.4;
+        this.el.cardWeather.classList.add("is-weather-shift");
       }
     }
 
@@ -4228,6 +4545,20 @@
         bannerTimer: 0,
         screenShake: 0,
         collisionFlash: 0,
+        weatherId: "dry",
+        weatherProfile: WEATHER_PROFILES.dry,
+        weatherTransitioned: false,
+        weatherAlertTimer: 0,
+        lightningTimer: 5.5,
+        lightningFlash: 0,
+        lightningBolt: [
+          { nx: 0.72, ny: 0 },
+          { nx: 0.69, ny: 0.14 },
+          { nx: 0.74, ny: 0.28 },
+          { nx: 0.68, ny: 0.44 },
+          { nx: 0.71, ny: 0.6 },
+          { nx: 0.66, ny: 0.78 },
+        ],
         collectibles: [],
         obstacles: [],
         tireMarks: [],
@@ -4348,6 +4679,13 @@
         },
         onToggleHighContrast: (enabled) => {
           this.settings.update({ highContrastHud: Boolean(enabled) });
+        },
+        onWeatherModeChange: (mode) => {
+          this.setWeatherMode(mode);
+        },
+        onToggleLightning: (enabled) => {
+          this.settings.update({ weatherLightning: Boolean(enabled) });
+          if (!enabled) this.sim.lightningFlash = 0;
         },
         onStartRebind: (action) => {
           this.input.startListening(
@@ -4527,6 +4865,13 @@
       this.sim.bannerTimer = 2.6;
       this.sim.screenShake = 0;
       this.sim.collisionFlash = 0;
+      this.sim.weatherTransitioned = false;
+      this.sim.weatherAlertTimer = 0;
+      this.sim.lightningFlash = 0;
+      this.sim.lightningTimer = 4.2;
+
+      const initialWeatherId = this.resolveLevelWeather(level, false);
+      this.setWeatherCondition(initialWeatherId, initialWeatherId !== "dry");
 
       this.sim.collectibles = track.createEnergyCollectibles(diff);
       this.sim.obstacles = track.createObstacles();
@@ -4848,9 +5193,97 @@
       }
       if (settings.reducedMotion) {
         this.sim.collisionFlash = 0;
+        this.sim.lightningFlash = 0;
+      }
+      if (!settings.weatherLightning) {
+        this.sim.lightningFlash = 0;
       }
       if (this.tutorial && this.tutorial.active) {
         this.syncTutorialHUD();
+      }
+    }
+
+    resolveLevelWeather(level, shifted = false) {
+      const mode = this.settings ? this.settings.data.weatherMode : "auto";
+      if (mode && mode !== "auto" && mode in WEATHER_PROFILES) {
+        return mode;
+      }
+      const cfg = level && level.weather ? level.weather : { initial: "dry" };
+      if (shifted && cfg.shiftWeather && cfg.shiftWeather in WEATHER_PROFILES) {
+        return cfg.shiftWeather;
+      }
+      return cfg.initial in WEATHER_PROFILES ? cfg.initial : "dry";
+    }
+
+    setWeatherMode(mode) {
+      const valid = mode === "auto" || mode in WEATHER_PROFILES;
+      if (!valid) return;
+      this.settings.update({ weatherMode: mode });
+      const level = this.getCurrentLevel();
+      const targetId = this.resolveLevelWeather(level, this.sim.weatherTransitioned);
+      this.setWeatherCondition(targetId, true);
+    }
+
+    setWeatherCondition(weatherId, notifyChange = true) {
+      const profile = WEATHER_PROFILES[weatherId] || WEATHER_PROFILES.dry;
+      const changed = this.sim.weatherId !== profile.id;
+      this.sim.weatherId = profile.id;
+      this.sim.weatherProfile = profile;
+      this.hud.updateWeatherStatus(profile, notifyChange && changed);
+
+      if (notifyChange && changed) {
+        this.sim.weatherAlertTimer = 2.5;
+        if (this.stateMachine.is(GAME_STATES.PLAYING)) {
+          this.spawnPopup(
+            this.car.x,
+            this.car.y - 26,
+            `${profile.roadLabel} // ${Math.round(profile.gripMult * 100)}% GRIP`,
+            "120, 225, 255"
+          );
+        }
+      }
+    }
+
+    updateWeatherSystem(dt, level) {
+      this.sim.weatherAlertTimer = Math.max(0, this.sim.weatherAlertTimer - dt);
+      this.sim.lightningFlash = Math.max(0, this.sim.lightningFlash - dt * 2.8);
+
+      // Dynamic mid-level weather progression when in Auto (Per Level) mode
+      const mode = this.settings.data.weatherMode || "auto";
+      const cfg = level && level.weather;
+      if (
+        mode === "auto" &&
+        !this.tutorial.active &&
+        cfg &&
+        cfg.shiftWeather &&
+        !this.sim.weatherTransitioned &&
+        level.energyTarget > 0 &&
+        this.sim.energyCollected / level.energyTarget >= cfg.shiftProgress
+      ) {
+        this.sim.weatherTransitioned = true;
+        this.setWeatherCondition(cfg.shiftWeather, true);
+      }
+
+      const weather = this.sim.weatherProfile;
+      if (
+        weather &&
+        weather.lightningEnabled &&
+        this.settings.data.weatherLightning &&
+        !this.settings.data.reducedMotion
+      ) {
+        this.sim.lightningTimer -= dt;
+        if (this.sim.lightningTimer <= 0) {
+          this.sim.lightningTimer = 4.5 + Math.random() * 5.0;
+          this.sim.lightningFlash = 0.85;
+          // Update pre-allocated lightning bolt points in-place (zero allocation)
+          let bx = 0.15 + Math.random() * 0.7;
+          const bolt = this.sim.lightningBolt;
+          for (let i = 0; i < bolt.length; i += 1) {
+            bolt[i].nx = bx;
+            bolt[i].ny = i / (bolt.length - 1);
+            bx = clamp(bx + (Math.random() - 0.5) * 0.12, 0.08, 0.92);
+          }
+        }
       }
     }
 
@@ -4987,7 +5420,14 @@
         }
       }
 
-      this.car.update(dt, this.input, this.sim, this.carCallbacks, diff);
+      this.car.update(
+        dt,
+        this.input,
+        this.sim,
+        this.carCallbacks,
+        diff,
+        this.sim.weatherProfile
+      );
 
       if (level.hasObstacles || (this.tutorial.active && this.sim.obstacles.length > 0)) {
         const obsSpeed = this.tutorial.active ? 1.0 : diff.obstacleSpeedMult;
@@ -5001,6 +5441,9 @@
       this.updateDriftTrails();
       this.updateBoostParticles();
       this.updateCollectibles(dt, level, diff);
+      if (this.stateMachine.is(GAME_STATES.PLAYING)) {
+        this.updateWeatherSystem(dt, level);
+      }
       this.updateEffects(dt);
 
       if (this.tutorial.active) {
@@ -5155,6 +5598,23 @@
             );
           }
         }
+      } else if (
+        this.sim.weatherProfile &&
+        this.sim.weatherProfile.wetSheen >= 0.55 &&
+        this.car.speed > 210 &&
+        Math.random() < 0.4
+      ) {
+        // Subtle wet-asphalt tire water mist while speeding on wet/storm roads
+        const w = wheels[Math.random() < 0.5 ? 0 : 1];
+        this.spawnParticle(
+          w.x,
+          w.y,
+          -this.car.vx * 0.22 + (Math.random() - 0.5) * 35,
+          -this.car.vy * 0.22 + (Math.random() - 0.5) * 35,
+          "130, 220, 255",
+          1.7,
+          0.24
+        );
       }
       this.prevWheelPositions[0].x = wheels[0].x;
       this.prevWheelPositions[0].y = wheels[0].y;
