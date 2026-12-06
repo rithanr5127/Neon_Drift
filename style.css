@@ -158,6 +158,42 @@ body {
   border-color: rgba(255, 0, 204, 0.28);
 }
 
+.hud-card--gamepad {
+  min-width: 120px;
+  border-color: rgba(142, 164, 200, 0.24);
+}
+
+.hud-card--gamepad.is-connected {
+  border-color: rgba(0, 245, 255, 0.55);
+  box-shadow: 0 0 14px rgba(0, 245, 255, 0.22);
+}
+
+.hud-gamepad-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.hud-card--gamepad.is-connected .hud-gamepad-row {
+  color: var(--neon-cyan);
+  text-shadow: 0 0 10px rgba(0, 245, 255, 0.45);
+}
+
+.gamepad-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.hud-card--gamepad.is-connected .gamepad-dot {
+  background: var(--neon-cyan);
+  box-shadow: var(--glow-cyan);
+}
+
 .hud-card.is-score-pulse {
   border-color: var(--neon-cyan);
   box-shadow: 0 0 16px rgba(0, 245, 255, 0.45);

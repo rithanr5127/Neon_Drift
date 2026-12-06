@@ -129,8 +129,8 @@
   }
 
   /**
-   * Tracks keyboard and multi-touch Pointer Events for driving,
-   * drifting, boosting, and quick actions without mutual interference.
+   * Tracks keyboard, multi-touch Pointer Events, and Gamepad API inputs
+   * for driving, drifting, boosting, and quick actions without mutual interference.
    */
   class InputController {
     constructor() {
@@ -144,6 +144,18 @@
         boost: 0,
       };
       this.touchButtons = new Map();
+
+      this.gamepad = {
+        index: null,
+        connected: false,
+        label: "NONE",
+        steer: 0,
+        accelerate: false,
+        brake: false,
+        boost: false,
+        prevPause: false,
+        prevRestart: false,
+      };
 
       this.onPauseToggle = null;
       this.onRestart = null;
@@ -160,6 +172,163 @@
       });
       window.addEventListener("pointerup", (e) => this.releasePointer(e.pointerId));
       window.addEventListener("pointercancel", (e) => this.releasePointer(e.pointerId));
+      window.addEventListener("gamepadconnected", (e) => this.handleGamepadConnected(e));
+      window.addEventListener("gamepaddisconnected", (e) => this.handleGamepadDisconnected(e));
+    }
+
+    formatGamepadLabel(rawId) {
+      if (!rawId || typeof rawId !== "string") return "READY";
+      const upper = rawId.toUpperCase();
+      if (upper.includes("XBOX")) return "XBOX PAD";
+      if (upper.includes("DUALSENSE") || upper.includes("DUALSHOCK") || upper.includes("PLAYSTATION") || upper.includes("054C")) {
+        return "PS PAD";
+      }
+      if (upper.includes("NINTENDO") || upper.includes("SWITCH") || upper.includes("PRO CONTROLLER")) {
+        return "SWITCH PAD";
+      }
+      const cleaned = rawId.replace(/\s*\([^)]*\)/g, "").trim();
+      return cleaned ? cleaned.slice(0, 12).toUpperCase() : "READY";
+    }
+
+    getGamepadList() {
+      if (typeof navigator === "undefined" || typeof navigator.getGamepads !== "function") {
+        return [];
+      }
+      return navigator.getGamepads() || [];
+    }
+
+    findFirstConnectedGamepad() {
+      const pads = this.getGamepadList();
+      for (let i = 0; i < pads.length; i += 1) {
+        const pad = pads[i];
+        if (pad && pad.connected) {
+          return pad;
+        }
+      }
+      return null;
+    }
+
+    handleGamepadConnected(event) {
+      const pad = event && event.gamepad;
+      if (!pad) return;
+      this.gamepad.index = pad.index;
+      this.gamepad.connected = true;
+      this.gamepad.label = this.formatGamepadLabel(pad.id);
+    }
+
+    handleGamepadDisconnected(event) {
+      const disconnectedIndex = event && event.gamepad ? event.gamepad.index : null;
+      if (this.gamepad.index === disconnectedIndex || disconnectedIndex === null) {
+        const fallback = this.findFirstConnectedGamepad();
+        if (fallback && fallback.index !== disconnectedIndex) {
+          this.gamepad.index = fallback.index;
+          this.gamepad.connected = true;
+          this.gamepad.label = this.formatGamepadLabel(fallback.id);
+          this.clearGamepadInputs();
+        } else {
+          this.disconnectGamepad();
+        }
+      }
+    }
+
+    disconnectGamepad() {
+      this.gamepad.index = null;
+      this.gamepad.connected = false;
+      this.gamepad.label = "NONE";
+      this.clearGamepadInputs();
+      this.gamepad.prevPause = false;
+      this.gamepad.prevRestart = false;
+    }
+
+    clearGamepadInputs() {
+      this.gamepad.steer = 0;
+      this.gamepad.accelerate = false;
+      this.gamepad.brake = false;
+      this.gamepad.boost = false;
+    }
+
+    isGamepadButtonPressed(pad, index, threshold = 0.5) {
+      const btn = pad.buttons && pad.buttons[index];
+      if (!btn) return false;
+      if (typeof btn.value === "number") {
+        return btn.pressed || btn.value > threshold;
+      }
+      return Boolean(btn.pressed);
+    }
+
+    pollGamepad() {
+      const pads = this.getGamepadList();
+      let pad =
+        this.gamepad.index !== null ? pads[this.gamepad.index] : null;
+
+      if (!pad || !pad.connected) {
+        pad = this.findFirstConnectedGamepad();
+        if (!pad) {
+          if (this.gamepad.connected) {
+            this.disconnectGamepad();
+          }
+          return;
+        }
+        this.gamepad.index = pad.index;
+        this.gamepad.connected = true;
+        this.gamepad.label = this.formatGamepadLabel(pad.id);
+      } else if (!this.gamepad.connected) {
+        this.gamepad.connected = true;
+        this.gamepad.label = this.formatGamepadLabel(pad.id);
+      }
+
+      // Left stick X-axis steering with deadzone + D-pad left/right fallback
+      const rawAxis = pad.axes && pad.axes.length > 0 ? pad.axes[0] : 0;
+      const deadzone = 0.16;
+      let analogSteer = 0;
+      if (Math.abs(rawAxis) >= deadzone) {
+        const sign = rawAxis >= 0 ? 1 : -1;
+        analogSteer = clamp(
+          (sign * (Math.abs(rawAxis) - deadzone)) / (1 - deadzone),
+          -1,
+          1
+        );
+      }
+
+      const dpadSteer =
+        (this.isGamepadButtonPressed(pad, 15) ? 1 : 0) -
+        (this.isGamepadButtonPressed(pad, 14) ? 1 : 0);
+      this.gamepad.steer = dpadSteer !== 0 ? dpadSteer : analogSteer;
+
+      // RT (7) or A/Cross (0) or D-pad Up (12) -> Accelerate
+      this.gamepad.accelerate =
+        this.isGamepadButtonPressed(pad, 7, 0.15) ||
+        this.isGamepadButtonPressed(pad, 0) ||
+        this.isGamepadButtonPressed(pad, 12);
+
+      // LT (6) or X/Square (2) or D-pad Down (13) -> Brake / Reverse
+      this.gamepad.brake =
+        this.isGamepadButtonPressed(pad, 6, 0.15) ||
+        this.isGamepadButtonPressed(pad, 2) ||
+        this.isGamepadButtonPressed(pad, 13);
+
+      // B/Circle (1) or RB/R1 (5) or LB/L1 (4) -> Nitro Boost
+      this.gamepad.boost =
+        this.isGamepadButtonPressed(pad, 1) ||
+        this.isGamepadButtonPressed(pad, 5) ||
+        this.isGamepadButtonPressed(pad, 4);
+
+      // Edge-triggered Pause (Start / Menu = button 9)
+      const pauseNow = this.isGamepadButtonPressed(pad, 9);
+      if (pauseNow && !this.gamepad.prevPause) {
+        if (!(this.onCloseModal && this.onCloseModal()) && this.onPauseToggle) {
+          this.onPauseToggle();
+        }
+      }
+      this.gamepad.prevPause = pauseNow;
+
+      // Edge-triggered Restart (Back/Select = button 8 or Y/Triangle = button 3)
+      const restartNow =
+        this.isGamepadButtonPressed(pad, 8) || this.isGamepadButtonPressed(pad, 3);
+      if (restartNow && !this.gamepad.prevRestart && this.onRestart) {
+        this.onRestart();
+      }
+      this.gamepad.prevRestart = restartNow;
     }
 
     bindTouchControls(controlsEl, canvasEl) {
@@ -254,6 +423,7 @@
     clear() {
       this.keys.clear();
       this.clearTouch();
+      this.clearGamepadInputs();
     }
 
     handleKeyDown(event) {
@@ -304,7 +474,8 @@
       return (
         this.keys.has("KeyW") ||
         this.keys.has("ArrowUp") ||
-        this.touchActions.accelerate > 0
+        this.touchActions.accelerate > 0 ||
+        this.gamepad.accelerate
       );
     }
 
@@ -312,7 +483,8 @@
       return (
         this.keys.has("KeyS") ||
         this.keys.has("ArrowDown") ||
-        this.touchActions.brake > 0
+        this.touchActions.brake > 0 ||
+        this.gamepad.brake
       );
     }
 
@@ -320,7 +492,8 @@
       return (
         this.keys.has("KeyA") ||
         this.keys.has("ArrowLeft") ||
-        this.touchActions.left > 0
+        this.touchActions.left > 0 ||
+        this.gamepad.steer < -0.25
       );
     }
 
@@ -328,12 +501,30 @@
       return (
         this.keys.has("KeyD") ||
         this.keys.has("ArrowRight") ||
-        this.touchActions.right > 0
+        this.touchActions.right > 0 ||
+        this.gamepad.steer > 0.25
       );
     }
 
+    getSteerAxis() {
+      const digitalLeft =
+        this.keys.has("KeyA") ||
+        this.keys.has("ArrowLeft") ||
+        this.touchActions.left > 0;
+      const digitalRight =
+        this.keys.has("KeyD") ||
+        this.keys.has("ArrowRight") ||
+        this.touchActions.right > 0;
+      const digitalSteer = (digitalRight ? 1 : 0) - (digitalLeft ? 1 : 0);
+      return digitalSteer !== 0 ? digitalSteer : this.gamepad.steer;
+    }
+
     isBoosting() {
-      return this.keys.has("Space") || this.touchActions.boost > 0;
+      return (
+        this.keys.has("Space") ||
+        this.touchActions.boost > 0 ||
+        this.gamepad.boost
+      );
     }
   }
 
@@ -753,8 +944,7 @@
     update(dt, input, sim, callbacks) {
       const throttle = input.isAccelerating() ? 1 : 0;
       const brake = input.isBraking() ? 1 : 0;
-      const steerInput =
-        (input.isSteeringRight() ? 1 : 0) - (input.isSteeringLeft() ? 1 : 0);
+      const steerInput = input.getSteerAxis();
       const wantBoost = input.isBoosting();
 
       this.isBraking = brake > 0;
@@ -780,7 +970,7 @@
 
       const initiatingSlide =
         prevForwardSpeed > 240 &&
-        Math.abs(steerInput) > 0 &&
+        Math.abs(steerInput) > 0.35 &&
         (prevForwardSpeed > 265 || brake > 0 || Math.abs(this.lateralSpeed) > 85);
 
       const targetTurnRate =
@@ -1631,6 +1821,8 @@
         timer: "",
         boost: -1,
         boostEmpty: null,
+        gamepadConnected: null,
+        gamepadLabel: "",
         lowTime: null,
         lowTimePulse: null,
         lowLives: null,
@@ -1650,12 +1842,14 @@
         boostText: document.getElementById("hud-boost-text"),
         boostFill: document.getElementById("hud-boost-fill"),
         boostBarWrap: document.getElementById("hud-boost-bar-wrap"),
+        gamepadText: document.getElementById("hud-gamepad"),
 
         cardObjective: document.getElementById("hud-card-objective"),
         cardLives: document.getElementById("hud-card-lives"),
         cardScore: document.getElementById("hud-card-score"),
         cardTimer: document.getElementById("hud-card-timer"),
         cardBoost: document.getElementById("hud-card-boost"),
+        cardGamepad: document.getElementById("hud-card-gamepad"),
 
         menuSelectedLevel: document.getElementById("menu-selected-level"),
         levelGrid: document.getElementById("level-grid"),
@@ -1958,6 +2152,25 @@
         cache.boostEmpty = boostEmpty;
         if (this.el.touchBoost) {
           this.el.touchBoost.classList.toggle("is-depleted", boostEmpty);
+        }
+      }
+    }
+
+    updateGamepadStatus(gamepad) {
+      const cache = this._lastTelemetry;
+      const connected = Boolean(gamepad && gamepad.connected);
+      const label = connected ? gamepad.label : "NONE";
+
+      if (cache.gamepadConnected !== connected) {
+        cache.gamepadConnected = connected;
+        if (this.el.cardGamepad) {
+          this.el.cardGamepad.classList.toggle("is-connected", connected);
+        }
+      }
+      if (cache.gamepadLabel !== label) {
+        cache.gamepadLabel = label;
+        if (this.el.gamepadText) {
+          this.el.gamepadText.textContent = label;
         }
       }
     }
@@ -2320,6 +2533,9 @@
     }
 
     update(dt) {
+      this.input.pollGamepad();
+      this.hud.updateGamepadStatus(this.input.gamepad);
+
       const state = this.stateMachine.current;
       const level = this.getCurrentLevel();
       const track = this.getActiveTrack();

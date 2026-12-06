@@ -28,6 +28,15 @@ On touchscreens and mobile/tablet viewports, on-screen Pointer Event controls ap
 - **Right Cluster**: `GAS` (accelerate), `BRAKE` (brake/reverse), and `NITRO` (boost)
 - Supports simultaneous multi-touch holds (e.g., steering + throttle + nitro) without interfering with keyboard input.
 
+### Gamepad Controller Support
+Supports standard browser Gamepad API controllers simultaneously with keyboard and touch:
+- **Left Analog Stick / D-Pad**: Steer (with `0.16` analog deadzone)
+- **RT (`R2`) / `A` / D-Pad Up**: Accelerate
+- **LT (`L2`) / `X` / D-Pad Down**: Brake / Reverse
+- **`B` / `RB` (`R1`) / `LB` (`L1`)**: Nitro Boost
+- **`Start` / `Menu`**: Pause or Resume
+- **`Back` / `Select` / `Y`**: Restart Active Level
+
 ## Levels & Objectives
 
 ### Level 01 — DRIFT TRAINING
