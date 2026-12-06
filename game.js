@@ -719,6 +719,190 @@
   }
 
   /**
+   * Persistent personal-best performance records backed by localStorage.
+   * Tracks per-level best times, per-level high scores, best drift combos,
+   * and fastest overall sector completion separately from session scores.
+   */
+  class RecordsManager {
+    constructor() {
+      this.storageKey = "neonDriftRecords";
+      this.recentUpdatedLevels = {};
+      this.data = this.createDefaults();
+      this.load();
+    }
+
+    createDefaults() {
+      const levels = {};
+      for (const lvl of LEVELS) {
+        levels[String(lvl.index)] = {
+          bestTime: null,
+          bestScore: 0,
+          bestDrift: 0,
+          clears: 0,
+        };
+      }
+      return {
+        bestDrift: 0,
+        fastestCompletion: null,
+        totalClears: 0,
+        levels,
+      };
+    }
+
+    load() {
+      try {
+        if (typeof localStorage === "undefined") return;
+        const raw = localStorage.getItem(this.storageKey);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object") return;
+
+        if (typeof parsed.bestDrift === "number" && parsed.bestDrift >= 0) {
+          this.data.bestDrift = Math.round(parsed.bestDrift);
+        }
+        if (typeof parsed.totalClears === "number" && parsed.totalClears >= 0) {
+          this.data.totalClears = Math.floor(parsed.totalClears);
+        }
+        if (
+          parsed.fastestCompletion &&
+          typeof parsed.fastestCompletion.time === "number"
+        ) {
+          this.data.fastestCompletion = {
+            levelIndex: parsed.fastestCompletion.levelIndex,
+            levelCode: String(parsed.fastestCompletion.levelCode || "01"),
+            levelName: String(parsed.fastestCompletion.levelName || ""),
+            time: parsed.fastestCompletion.time,
+          };
+        }
+        if (parsed.levels && typeof parsed.levels === "object") {
+          for (const lvl of LEVELS) {
+            const key = String(lvl.index);
+            const src = parsed.levels[key];
+            if (!src || typeof src !== "object") continue;
+            const dst = this.data.levels[key];
+            if (typeof src.bestTime === "number" && src.bestTime > 0) {
+              dst.bestTime = src.bestTime;
+            }
+            if (typeof src.bestScore === "number" && src.bestScore >= 0) {
+              dst.bestScore = Math.round(src.bestScore);
+            }
+            if (typeof src.bestDrift === "number" && src.bestDrift >= 0) {
+              dst.bestDrift = Math.round(src.bestDrift);
+            }
+            if (typeof src.clears === "number" && src.clears >= 0) {
+              dst.clears = Math.floor(src.clears);
+            }
+          }
+        }
+      } catch (_) {
+        this.data = this.createDefaults();
+      }
+    }
+
+    save() {
+      try {
+        if (typeof localStorage === "undefined") return;
+        localStorage.setItem(this.storageKey, JSON.stringify(this.data));
+      } catch (_) {
+        // Ignore storage quota issues cleanly
+      }
+    }
+
+    getLevelRecord(levelIndex) {
+      const key = String(levelIndex);
+      if (!this.data.levels[key]) {
+        this.data.levels[key] = {
+          bestTime: null,
+          bestScore: 0,
+          bestDrift: 0,
+          clears: 0,
+        };
+      }
+      return this.data.levels[key];
+    }
+
+    evaluateDrift(levelIndex, driftPoints) {
+      const pts = Math.round(driftPoints);
+      if (pts <= 0) {
+        return { isNewLevelDrift: false, isNewGlobalDrift: false };
+      }
+      const lvlRec = this.getLevelRecord(levelIndex);
+      let changed = false;
+      let isNewLevelDrift = false;
+      let isNewGlobalDrift = false;
+
+      if (pts > lvlRec.bestDrift) {
+        lvlRec.bestDrift = pts;
+        isNewLevelDrift = true;
+        changed = true;
+      }
+      if (pts > this.data.bestDrift) {
+        this.data.bestDrift = pts;
+        isNewGlobalDrift = true;
+        changed = true;
+      }
+      if (changed) {
+        this.recentUpdatedLevels[String(levelIndex)] = true;
+        this.save();
+      }
+      return { isNewLevelDrift, isNewGlobalDrift };
+    }
+
+    evaluateCompletion(level, elapsedTime, levelScore, sessionBestDrift = 0) {
+      const timeVal = Math.max(0.01, Math.round(elapsedTime * 100) / 100);
+      const scoreVal = Math.max(0, Math.round(levelScore));
+      const lvlRec = this.getLevelRecord(level.index);
+      const badges = [];
+
+      lvlRec.clears += 1;
+      this.data.totalClears += 1;
+
+      if (lvlRec.bestTime === null || timeVal < lvlRec.bestTime) {
+        lvlRec.bestTime = timeVal;
+        badges.push(`NEW BEST TIME: ${formatClockTime(timeVal)}`);
+      }
+      if (scoreVal > lvlRec.bestScore) {
+        lvlRec.bestScore = scoreVal;
+        badges.push(`NEW HIGH SCORE: ${scoreVal}`);
+      }
+      if (sessionBestDrift > 0 && lvlRec.bestDrift > 0 && sessionBestDrift >= lvlRec.bestDrift) {
+        // Level drift record status handled smoothly via runtime flag
+      }
+
+      if (
+        !this.data.fastestCompletion ||
+        timeVal < this.data.fastestCompletion.time
+      ) {
+        this.data.fastestCompletion = {
+          levelIndex: level.index,
+          levelCode: level.code,
+          levelName: level.name,
+          time: timeVal,
+        };
+        badges.push("FASTEST OVERALL CLEAR!");
+      }
+
+      if (badges.length > 0) {
+        this.recentUpdatedLevels[String(level.index)] = true;
+      }
+      this.save();
+      return badges;
+    }
+
+    resetAll() {
+      this.recentUpdatedLevels = {};
+      this.data = this.createDefaults();
+      try {
+        if (typeof localStorage !== "undefined") {
+          localStorage.removeItem(this.storageKey);
+        }
+      } catch (_) {
+        // Ignore storage errors cleanly
+      }
+    }
+  }
+
+  /**
    * Procedural Web Audio API synthesizer generating dynamic engine hum,
    * throttle/brake response, drift tire screech, nitro boost, collisions,
    * energy core chimes, and UI interaction cues without external assets.
@@ -2642,6 +2826,7 @@
         const gained = ptsPerSec * dt;
         this.driftScoreBuffer += gained;
         sim.score += gained;
+        sim.levelScore += gained;
       } else {
         if (this.driftDuration > 0.35 && this.driftScoreBuffer >= 12) {
           callbacks.onDriftFinished(Math.round(this.driftScoreBuffer), this.x, this.y);
@@ -4244,6 +4429,7 @@
       this.handlers = handlers;
       this.levelsOpen = false;
       this.settingsOpen = false;
+      this.recordsOpen = false;
       this.scorePulseTimer = 0;
       this.boostPulseTimer = 0;
       this.livesPulseTimer = 0;
@@ -4321,11 +4507,13 @@
         summaryLcScore: document.getElementById("summary-lc-score"),
         summaryLcTime: document.getElementById("summary-lc-time"),
         summaryLcCores: document.getElementById("summary-lc-cores"),
+        summaryLcRecords: document.getElementById("summary-lc-records"),
 
         summaryWinScore: document.getElementById("summary-win-score"),
         summaryWinTime: document.getElementById("summary-win-time"),
         summaryWinCores: document.getElementById("summary-win-cores"),
         summaryWinLives: document.getElementById("summary-win-lives"),
+        summaryWinRecords: document.getElementById("summary-win-records"),
 
         gameOverReason: document.getElementById("gameover-reason"),
         summaryGoScore: document.getElementById("summary-go-score"),
@@ -4342,7 +4530,14 @@
         },
         overlayLevels: document.getElementById("overlay-levels"),
         overlaySettings: document.getElementById("overlay-settings"),
+        overlayRecords: document.getElementById("overlay-records"),
         overlayTutorialComplete: document.getElementById("overlay-tutorial-complete"),
+
+        recordsGrid: document.getElementById("records-grid"),
+        recFastestRun: document.getElementById("rec-fastest-run"),
+        recBestDrift: document.getElementById("rec-best-drift"),
+        recTotalClears: document.getElementById("rec-total-clears"),
+        recordsConfirmBox: document.getElementById("records-confirm-box"),
 
         tutorialBanner: document.getElementById("tutorial-banner"),
         tutorialStepBadge: document.getElementById("tutorial-step-badge"),
@@ -4408,6 +4603,7 @@
       bindClick("btn-start-game", () => this.handlers.onStart());
       bindClick("btn-open-tutorial", () => this.handlers.onStartTutorial());
       bindClick("btn-open-levels", () => this.openLevelSelect());
+      bindClick("btn-open-records", () => this.openRecords());
       bindClick("btn-open-settings", () => this.openSettings());
       bindClick("btn-menu-restart", () => this.handlers.onRestartFromLevelOne());
 
@@ -4442,8 +4638,15 @@
       bindClick("btn-paused-restart", () => this.handlers.onRestart());
       bindClick("btn-paused-skip-tutorial", () => this.handlers.onSkipTutorial());
       bindClick("btn-paused-levels", () => this.openLevelSelect());
+      bindClick("btn-paused-records", () => this.openRecords());
       bindClick("btn-paused-settings", () => this.openSettings());
       bindClick("btn-paused-menu", () => this.handlers.onMenu());
+
+      bindClick("btn-close-records", () => this.closeRecords());
+      bindClick("btn-records-done", () => this.closeRecords());
+      bindClick("btn-reset-records", () => this.promptResetRecords());
+      bindClick("btn-cancel-reset-records", () => this.cancelResetRecords());
+      bindClick("btn-confirm-reset-records", () => this.confirmResetRecords());
 
       bindClick("btn-close-settings", () => this.closeSettings());
       bindClick("btn-save-settings", () => this.closeSettings());
@@ -4562,6 +4765,122 @@
         this.el.keybindStatus.textContent = "Click any control to rebind (Esc cancels)";
       }
       this.setOverlayVisibility(this.el.overlaySettings, false);
+    }
+
+    openRecords() {
+      this.recordsOpen = true;
+      this.cancelResetRecords();
+      if (this.handlers.getRecordsSnapshot) {
+        this.renderRecordsView(this.handlers.getRecordsSnapshot());
+      }
+      this.setOverlayVisibility(this.el.overlayRecords, true);
+    }
+
+    closeRecords() {
+      this.recordsOpen = false;
+      this.cancelResetRecords();
+      this.setOverlayVisibility(this.el.overlayRecords, false);
+    }
+
+    promptResetRecords() {
+      if (this.el.recordsConfirmBox) {
+        this.el.recordsConfirmBox.hidden = false;
+      }
+    }
+
+    cancelResetRecords() {
+      if (this.el.recordsConfirmBox) {
+        this.el.recordsConfirmBox.hidden = true;
+      }
+    }
+
+    confirmResetRecords() {
+      if (this.handlers.onResetRecords) {
+        this.handlers.onResetRecords();
+      }
+      this.cancelResetRecords();
+      if (this.handlers.getRecordsSnapshot) {
+        this.renderRecordsView(this.handlers.getRecordsSnapshot());
+      }
+    }
+
+    renderRecordsView(snapshot) {
+      if (!snapshot) return;
+      const data = snapshot.data;
+      const recent = snapshot.recentUpdatedLevels || {};
+
+      if (this.el.recFastestRun) {
+        const fast = data.fastestCompletion;
+        this.el.recFastestRun.textContent = fast
+          ? `LVL ${fast.levelCode} — ${formatClockTime(fast.time)}`
+          : "NO RECORD";
+      }
+      if (this.el.recBestDrift) {
+        this.el.recBestDrift.textContent = `${data.bestDrift} PTS`;
+      }
+      if (this.el.recTotalClears) {
+        this.el.recTotalClears.textContent = String(data.totalClears);
+      }
+
+      if (!this.el.recordsGrid) return;
+      this.el.recordsGrid.innerHTML = "";
+      for (const level of LEVELS) {
+        const rec = data.levels[String(level.index)] || {
+          bestTime: null,
+          bestScore: 0,
+          bestDrift: 0,
+          clears: 0,
+        };
+        const isNew = Boolean(recent[String(level.index)]);
+        const card = document.createElement("div");
+        card.className = `record-card${isNew ? " is-new-record" : ""}`;
+        card.setAttribute("role", "listitem");
+
+        const timeLabel =
+          rec.bestTime !== null ? formatClockTime(rec.bestTime) : "--:--.--";
+        const scoreLabel =
+          rec.bestScore > 0 ? this.formatScore(rec.bestScore) : "------";
+        const driftLabel = rec.bestDrift > 0 ? `${rec.bestDrift} PTS` : "---";
+
+        card.innerHTML = `
+          <div class="level-card-top">
+            <span class="level-code">LEVEL ${level.code} // ${level.name}</span>
+            ${isNew ? '<span class="record-new-pill">NEW RECORD</span>' : `<span class="level-tier">${rec.clears} CLEARS</span>`}
+          </div>
+          <div class="record-card-metrics">
+            <div class="record-metric">
+              <span class="summary-label">BEST TIME</span>
+              <span class="summary-value">${timeLabel}</span>
+            </div>
+            <div class="record-metric">
+              <span class="summary-label">HIGH SCORE</span>
+              <span class="summary-value">${scoreLabel}</span>
+            </div>
+            <div class="record-metric">
+              <span class="summary-label">BEST DRIFT</span>
+              <span class="summary-value">${driftLabel}</span>
+            </div>
+            <div class="record-metric">
+              <span class="summary-label">STATUS</span>
+              <span class="summary-value">${rec.clears > 0 ? "CLEARED" : "UNBEATEN"}</span>
+            </div>
+          </div>
+        `;
+        this.el.recordsGrid.appendChild(card);
+      }
+    }
+
+    renderRecordBadges(container, badges) {
+      if (!container) return;
+      if (!badges || badges.length === 0) {
+        container.hidden = true;
+        container.innerHTML = "";
+        return;
+      }
+      container.hidden = false;
+      container.innerHTML = badges
+        .map((label) => `<span class="record-badge">${label}</span>`)
+        .join("");
     }
 
     syncSettingsUI(settings) {
@@ -4792,6 +5111,7 @@
       if (state === GAME_STATES.PLAYING) {
         this.closeLevelSelect();
         this.closeSettings();
+        this.closeRecords();
       }
 
       const isPlaying = state === GAME_STATES.PLAYING;
@@ -4816,6 +5136,7 @@
         this.el.summaryLcScore.textContent = formattedScore;
         this.el.summaryLcTime.textContent = formattedTime;
         this.el.summaryLcCores.textContent = `${sim.energyCollected} / ${level.energyTarget}`;
+        this.renderRecordBadges(this.el.summaryLcRecords, sim.newRecordBadges);
       } else if (state === GAME_STATES.WIN) {
         this.el.summaryWinScore.textContent = formattedScore;
         this.el.summaryWinTime.textContent = formattedTime;
@@ -4823,6 +5144,7 @@
         this.el.summaryWinLives.textContent = Number.isFinite(maxLives)
           ? `${sim.lives} / ${maxLives}`
           : "TRAINING";
+        this.renderRecordBadges(this.el.summaryWinRecords, sim.newRecordBadges);
       } else if (state === GAME_STATES.GAME_OVER) {
         this.el.gameOverReason.textContent = sim.gameOverReason || "CHASSIS OFFLINE";
         this.el.summaryGoScore.textContent = formattedScore;
@@ -5008,11 +5330,16 @@
       this.car = new NeonCar(this.getActiveTrack());
       this.settings = new SettingsManager();
       this.ghostManager = new GhostManager();
+      this.recordsManager = new RecordsManager();
       this.input = new InputController();
       this.audio = new ProceduralAudioEngine();
 
       this.sim = {
         score: 0,
+        levelScore: 0,
+        sessionBestDrift: 0,
+        newDriftRecordThisRun: false,
+        newRecordBadges: [],
         elapsedTime: 0,
         timeRemaining: 0,
         boostEnergy: 50,
@@ -5101,6 +5428,23 @@
         },
         onDriftFinished: (pts, dx, dy) => {
           this.hud.triggerScorePulse();
+          if (!this.tutorial.active) {
+            this.sim.sessionBestDrift = Math.max(this.sim.sessionBestDrift, pts);
+            const driftEval = this.recordsManager.evaluateDrift(
+              this.currentLevelIndex,
+              pts
+            );
+            if (driftEval.isNewGlobalDrift || driftEval.isNewLevelDrift) {
+              this.sim.newDriftRecordThisRun = true;
+              this.spawnPopup(
+                dx,
+                dy,
+                `NEW DRIFT RECORD! +${pts}`,
+                "255, 214, 10"
+              );
+              return;
+            }
+          }
           this.spawnPopup(dx, dy, `DRIFT +${pts}`, "255, 102, 223");
         },
       };
@@ -5198,6 +5542,13 @@
             this.configureLevelSession(this.currentLevelIndex, true);
           }
         },
+        getRecordsSnapshot: () => ({
+          data: this.recordsManager.data,
+          recentUpdatedLevels: this.recordsManager.recentUpdatedLevels,
+        }),
+        onResetRecords: () => {
+          this.recordsManager.resetAll();
+        },
       });
 
       this.settings.subscribe((data) => this.applySettings(data));
@@ -5209,6 +5560,10 @@
       };
 
       this.input.onCloseModal = () => {
+        if (this.hud.recordsOpen) {
+          this.hud.closeRecords();
+          return true;
+        }
         if (this.hud.settingsOpen) {
           this.hud.closeSettings();
           return true;
@@ -5347,6 +5702,10 @@
       if (resetScore) {
         this.sim.score = 0;
       }
+      this.sim.levelScore = 0;
+      this.sim.sessionBestDrift = 0;
+      this.sim.newDriftRecordThisRun = false;
+      this.sim.newRecordBadges = [];
       this.sim.elapsedTime = 0;
       this.sim.timeRemaining = this.getEffectiveTimeLimit(level);
       this.sim.boostEnergy = 50;
@@ -6293,6 +6652,7 @@
           );
           this.sim.energyCollected += 1;
           this.sim.score += coreScore;
+          this.sim.levelScore += coreScore;
           if (this.tutorial.active && this.tutorial.stepIndex === 4) {
             this.tutorial.coresCollected += 1;
           }
@@ -6380,7 +6740,18 @@
       if (level.index < LEVELS.length - 1) {
         const timeBonus =
           level.timerMode === "countdown" ? Math.round(this.sim.timeRemaining * 10) : 0;
-        this.sim.score += 400 + level.index * 150 + timeBonus;
+        const levelBonus = 400 + level.index * 150 + timeBonus;
+        this.sim.score += levelBonus;
+        this.sim.levelScore += levelBonus;
+        this.sim.newRecordBadges = this.recordsManager.evaluateCompletion(
+          level,
+          this.sim.elapsedTime,
+          this.sim.levelScore,
+          this.sim.sessionBestDrift
+        );
+        if (this.sim.newDriftRecordThisRun) {
+          this.sim.newRecordBadges.push("NEW DRIFT RECORD!");
+        }
         this.hud.updateTelemetry(
           this.sim,
           level,
@@ -6391,7 +6762,18 @@
       } else {
         const timeBonus = Math.round(this.sim.timeRemaining * 15);
         const livesBonus = Math.max(0, this.sim.lives) * 200;
-        this.sim.score += 800 + timeBonus + livesBonus;
+        const levelBonus = 800 + timeBonus + livesBonus;
+        this.sim.score += levelBonus;
+        this.sim.levelScore += levelBonus;
+        this.sim.newRecordBadges = this.recordsManager.evaluateCompletion(
+          level,
+          this.sim.elapsedTime,
+          this.sim.levelScore,
+          this.sim.sessionBestDrift
+        );
+        if (this.sim.newDriftRecordThisRun) {
+          this.sim.newRecordBadges.push("NEW DRIFT RECORD!");
+        }
         this.hud.updateTelemetry(
           this.sim,
           level,

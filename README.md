@@ -99,6 +99,13 @@ Race against your previous completed run per level, recorded at `20 Hz` and stor
 - **Synchronized Translucent Playback**: Replays as a non-colliding wireframe cyan-white hologram locked directly to `elapsedTime` (pauses/resumes cleanly with the game timer).
 - **Settings Toggle & Safe Fallback**: Enable or disable **Ghost Racer Replay** in Settings (`#setting-ghost-enabled`); tracks without a prior completed run gracefully fall back to recording-only mode.
 
+### Personal Best & Racing Records
+Accessible from the **Main Menu** and **Pause Menu** (`Records`), stored locally in `localStorage` (`neonDriftRecords`) and kept strictly separate from live session scores:
+- **Per-Level Metrics**: Tracks Best Completion Time, Highest Level Score, Best Drift Combo, and Clear Count independently for all 4 circuits.
+- **Global Highlights**: Tracks Best Single Drift Combo, Total Clears, and Fastest Successful Completion across the campaign.
+- **New Record Highlights**: Gold popups announce mid-run Drift Combo records, while `LEVEL_COMPLETE` and `VICTORY` overlays display achievement badges (`NEW BEST TIME`, `NEW HIGH SCORE`, `NEW DRIFT RECORD`, `FASTEST OVERALL CLEAR`).
+- **Confirmed Reset**: Clearing saved records requires an explicit two-step inline confirmation dialog before deleting stored telemetry.
+
 ## Levels & Objectives
 
 ### Level 01 — DRIFT TRAINING

@@ -192,6 +192,9 @@
               <button type="button" class="btn btn--secondary" id="btn-open-levels">
                 Level Selection
               </button>
+              <button type="button" class="btn btn--secondary" id="btn-open-records">
+                Records
+              </button>
               <button type="button" class="btn btn--ghost" id="btn-open-settings">
                 Settings
               </button>
@@ -379,6 +382,63 @@
         </div>
       </section>
 
+      <!-- Personal Records Overlay -->
+      <section class="overlay-screen" id="overlay-records" aria-labelledby="records-heading" hidden>
+        <div class="panel panel--wide panel--records">
+          <div class="panel-header">
+            <div>
+              <span class="panel-eyebrow">TELEMETRY ARCHIVE // PERSONAL BESTS</span>
+              <h2 class="panel-title" id="records-heading">RACING RECORDS</h2>
+            </div>
+            <button type="button" class="btn btn--ghost btn--sm" id="btn-close-records">
+              Back
+            </button>
+          </div>
+
+          <div class="records-overview">
+            <div class="records-stat-card">
+              <span class="summary-label">FASTEST COMPLETION</span>
+              <span class="summary-value hud-value--cyan" id="rec-fastest-run">NO RECORD</span>
+            </div>
+            <div class="records-stat-card">
+              <span class="summary-label">BEST DRIFT COMBO</span>
+              <span class="summary-value hud-value--magenta" id="rec-best-drift">0 PTS</span>
+            </div>
+            <div class="records-stat-card">
+              <span class="summary-label">TOTAL SECTOR CLEARS</span>
+              <span class="summary-value hud-value--blue" id="rec-total-clears">0</span>
+            </div>
+          </div>
+
+          <div class="records-grid" id="records-grid" role="list">
+            <!-- Populated dynamically from RecordsManager & LEVELS -->
+          </div>
+
+          <div class="records-confirm-box" id="records-confirm-box" role="alertdialog" aria-labelledby="records-confirm-msg" hidden>
+            <p class="records-confirm-copy" id="records-confirm-msg">
+              Reset all saved completion times, high scores, and drift records? This cannot be undone.
+            </p>
+            <div class="panel-actions">
+              <button type="button" class="btn btn--magenta-outline btn--sm" id="btn-confirm-reset-records">
+                Confirm Reset
+              </button>
+              <button type="button" class="btn btn--ghost btn--sm" id="btn-cancel-reset-records">
+                Cancel
+              </button>
+            </div>
+          </div>
+
+          <div class="panel-actions panel-actions--between">
+            <button type="button" class="btn btn--magenta-outline btn--sm" id="btn-reset-records">
+              Reset Records
+            </button>
+            <button type="button" class="btn btn--primary btn--sm" id="btn-records-done">
+              Done
+            </button>
+          </div>
+        </div>
+      </section>
+
       <!-- PAUSED Overlay -->
       <section class="overlay-screen" id="overlay-paused" aria-labelledby="paused-heading" hidden>
         <div class="panel panel--compact">
@@ -390,6 +450,7 @@
             <button type="button" class="btn btn--magenta-outline" id="btn-paused-restart">Restart</button>
             <button type="button" class="btn btn--magenta-outline" id="btn-paused-skip-tutorial" hidden>Skip Tutorial</button>
             <button type="button" class="btn btn--secondary" id="btn-paused-levels">Level Selection</button>
+            <button type="button" class="btn btn--secondary" id="btn-paused-records">Records</button>
             <button type="button" class="btn btn--secondary" id="btn-paused-settings">Settings</button>
             <button type="button" class="btn btn--ghost" id="btn-paused-menu">Main Menu</button>
           </div>
@@ -416,6 +477,7 @@
           <span class="panel-eyebrow" id="summary-lc-status">SECTOR 01 OBJECTIVE ACHIEVED</span>
           <h2 class="panel-title title-neon-cyan" id="level-complete-heading">LEVEL COMPLETE</h2>
           <p class="panel-copy" id="summary-lc-subtitle">Drift training complete. Ready for Neon Challenge.</p>
+          <div class="record-banner-row" id="summary-lc-records" hidden></div>
           <div class="summary-grid">
             <div class="summary-item">
               <span class="summary-label">FINAL SCORE</span>
@@ -448,6 +510,7 @@
           <span class="panel-eyebrow">ALL SECTORS CONQUERED</span>
           <h2 class="panel-title title-neon-magenta" id="win-heading">VICTORY</h2>
           <p class="panel-copy" id="summary-win-subtitle">All 4 Neon Drift sectors conquered!</p>
+          <div class="record-banner-row" id="summary-win-records" hidden></div>
           <div class="summary-grid">
             <div class="summary-item">
               <span class="summary-label">FINAL SCORE</span>

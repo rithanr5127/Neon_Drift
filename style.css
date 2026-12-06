@@ -933,6 +933,118 @@ body {
   color: var(--text-secondary);
 }
 
+/* Personal Records Overlay */
+.panel--records {
+  max-height: calc(100dvh - 7.5rem);
+  overflow-y: auto;
+}
+
+.records-overview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.records-stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.75rem 0.9rem;
+  background: var(--bg-card);
+  border: 1px solid rgba(0, 245, 255, 0.24);
+  border-radius: var(--radius-sm);
+}
+
+.records-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.record-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.9rem 1rem;
+  background: var(--bg-card);
+  border: 1px solid rgba(0, 136, 255, 0.26);
+  border-radius: var(--radius-md);
+}
+
+.record-card.is-new-record {
+  border-color: #ffd60a;
+  background: rgba(255, 214, 10, 0.08);
+  box-shadow: 0 0 18px rgba(255, 214, 10, 0.28);
+}
+
+.record-card-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem 0.75rem;
+  margin-top: 0.2rem;
+}
+
+.record-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.record-new-pill {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #070b18;
+  background: #ffd60a;
+  padding: 0.14rem 0.45rem;
+  border-radius: 999px;
+}
+
+.record-banner-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45rem;
+  margin-bottom: 0.9rem;
+}
+
+.record-badge {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #ffd60a;
+  background: rgba(255, 214, 10, 0.14);
+  border: 1px solid rgba(255, 214, 10, 0.75);
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+  box-shadow: 0 0 12px rgba(255, 214, 10, 0.25);
+}
+
+.records-confirm-box {
+  margin-top: 1rem;
+  padding: 0.9rem 1rem;
+  background: rgba(64, 12, 34, 0.75);
+  border: 1px solid #ff2a85;
+  border-radius: var(--radius-md);
+  text-align: center;
+}
+
+.records-confirm-copy {
+  font-size: 0.85rem;
+  color: #ffd8eb;
+  margin: 0;
+}
+
+@media (max-width: 720px) {
+  .records-overview,
+  .records-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .panel-footer {
   display: flex;
   justify-content: center;
