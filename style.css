@@ -1858,3 +1858,109 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* Vehicle Garage Overlay */
+.panel--garage {
+  max-height: calc(100dvh - 7.5rem);
+  overflow-y: auto;
+}
+
+.garage-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 0.95fr) minmax(0, 1.35fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.garage-preview-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.85rem;
+  background: radial-gradient(circle at 50% 45%, rgba(0, 136, 255, 0.16), rgba(6, 10, 24, 0.94));
+  border: 1px solid rgba(0, 245, 255, 0.34);
+  border-radius: var(--radius-md);
+}
+
+#garage-preview-canvas {
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(0, 245, 255, 0.22);
+  background: #040713;
+}
+
+.garage-preview-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.garage-note {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.garage-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+}
+
+.garage-group {
+  background: var(--bg-card);
+  border: 1px solid rgba(0, 136, 255, 0.24);
+  border-radius: var(--radius-md);
+  padding: 0.7rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.garage-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.garage-choice-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.7rem;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(142, 164, 200, 0.28);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background 140ms ease;
+}
+
+.garage-choice-btn:hover {
+  border-color: var(--neon-cyan);
+}
+
+.garage-choice-btn.is-selected {
+  border-color: #00f5ff;
+  background: rgba(0, 245, 255, 0.16);
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(0, 245, 255, 0.28);
+}
+
+.paint-swatch {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  flex-shrink: 0;
+}
+
+@media (max-width: 760px) {
+  .garage-layout {
+    grid-template-columns: 1fr;
+  }
+}

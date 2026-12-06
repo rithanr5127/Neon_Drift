@@ -116,6 +116,14 @@ Unlock 10 persistent trophies stored locally in `localStorage` (`neonDriftAchiev
 - **Sector Completion & Mastery Trophies**: `Training Graduate` (L01), `Neon Challenger` (L02), `Helix Striker` (L03), `Quantum Victor` (L04), and `Neon Grandmaster` (all 4 sectors cleared).
 - **Live Toast Queue**: Queued gold achievement notification banners announce unlocks in real time without unlocking during tutorials or invalid runs.
 
+### Vehicle Garage & Customization
+Accessible from the **Main Menu** (`Garage`), letting you customize vehicle appearance locally in `localStorage` (`neonDriftSettings.vehicle`) with a live rotating 2D preview canvas (`#garage-preview-canvas`):
+- **4 Chassis Designs**: `Interceptor MK-I` (original default), `Apex GT-R`, `Viper Proto`, and `Phantom V8`.
+- **5 Neon Paint Schemes**: `Circuit Cyan` (default), `Hyper Magenta`, `Solar Flare`, `Venom Mint`, and `Ion Cobalt`.
+- **4 Wheel Styles**: `Sleek Slicks` (default), `Turbine Rotors`, `Aero Discs`, and `Split Tracks`.
+- **4 Glow Effects**: `Pulse Halo` (default), `Chassis Underglow`, `Thruster Crown`, and `Orbital Circuit`.
+- **Fairness Guarantee**: All customization is strictly visual — vehicle hitbox (`radius = 17`), boundary clamping, and physics remain identical across all builds, with a one-click **Restore Default** button.
+
 ## Levels & Objectives
 
 ### Level 01 — DRIFT TRAINING

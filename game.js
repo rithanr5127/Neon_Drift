@@ -240,6 +240,86 @@
   });
 
   /**
+   * Cosmetic Vehicle Garage catalogs.
+   * Original vehicle options sit first and serve as defaults without modifying hitbox or physics.
+   */
+  const VEHICLE_DESIGNS = Object.freeze({
+    interceptor: { id: "interceptor", label: "INTERCEPTOR MK-I", desc: "Original classic wedge chassis" },
+    apex_gt: { id: "apex_gt", label: "APEX GT-R", desc: "Split-nose endurance wing" },
+    viper_proto: { id: "viper_proto", label: "VIPER PROTO", desc: "Swept-wing hypercar delta" },
+    phantom_v8: { id: "phantom_v8", label: "PHANTOM V8", desc: "Wide-shoulder cyber muscle" },
+  });
+
+  const VEHICLE_PAINTS = Object.freeze({
+    circuit: {
+      id: "circuit",
+      label: "CIRCUIT CYAN",
+      primary: "#00f5ff",
+      secondary: "#0088ff",
+      body: "#0e1532",
+      canopy: "#162a56",
+      rgb: "0, 245, 255",
+    },
+    magenta: {
+      id: "magenta",
+      label: "HYPER MAGENTA",
+      primary: "#ff00cc",
+      secondary: "#9d4edd",
+      body: "#1e0c2b",
+      canopy: "#33144a",
+      rgb: "255, 0, 204",
+    },
+    solar: {
+      id: "solar",
+      label: "SOLAR FLARE",
+      primary: "#ff6b35",
+      secondary: "#ffd60a",
+      body: "#241008",
+      canopy: "#3b1c0a",
+      rgb: "255, 107, 53",
+    },
+    emerald: {
+      id: "emerald",
+      label: "VENOM MINT",
+      primary: "#00ff9d",
+      secondary: "#00d4ff",
+      body: "#072019",
+      canopy: "#0e382b",
+      rgb: "0, 255, 157",
+    },
+    cobalt: {
+      id: "cobalt",
+      label: "ION COBALT",
+      primary: "#5cb8ff",
+      secondary: "#ff2a85",
+      body: "#0c1733",
+      canopy: "#172b59",
+      rgb: "92, 184, 255",
+    },
+  });
+
+  const VEHICLE_WHEELS = Object.freeze({
+    classic: { id: "classic", label: "SLEEK SLICKS" },
+    turbine: { id: "turbine", label: "TURBINE ROTORS" },
+    aero: { id: "aero", label: "AERO DISCS" },
+    split: { id: "split", label: "SPLIT TRACKS" },
+  });
+
+  const VEHICLE_GLOWS = Object.freeze({
+    standard: { id: "standard", label: "PULSE HALO" },
+    underglow: { id: "underglow", label: "CHASSIS UNDERGLOW" },
+    afterburner: { id: "afterburner", label: "THRUSTER CROWN" },
+    quantum: { id: "quantum", label: "ORBITAL CIRCUIT" },
+  });
+
+  const DEFAULT_VEHICLE_STYLE = Object.freeze({
+    design: "interceptor",
+    paint: "circuit",
+    wheels: "classic",
+    glow: "standard",
+  });
+
+  /**
    * Weather and road surface condition profiles.
    * Balances noticeable drift feedback with predictable vehicle control.
    */
@@ -445,6 +525,7 @@
         weatherMode: "auto",
         weatherLightning: true,
         ghostEnabled: true,
+        vehicle: { ...DEFAULT_VEHICLE_STYLE },
         keyBindings: {
           accelerate: "KeyW",
           brake: "KeyS",
@@ -523,6 +604,20 @@
             if (typeof parsed.ghostEnabled === "boolean") {
               this.data.ghostEnabled = parsed.ghostEnabled;
             }
+            if (parsed.vehicle && typeof parsed.vehicle === "object") {
+              if (typeof parsed.vehicle.design === "string" && parsed.vehicle.design in VEHICLE_DESIGNS) {
+                this.data.vehicle.design = parsed.vehicle.design;
+              }
+              if (typeof parsed.vehicle.paint === "string" && parsed.vehicle.paint in VEHICLE_PAINTS) {
+                this.data.vehicle.paint = parsed.vehicle.paint;
+              }
+              if (typeof parsed.vehicle.wheels === "string" && parsed.vehicle.wheels in VEHICLE_WHEELS) {
+                this.data.vehicle.wheels = parsed.vehicle.wheels;
+              }
+              if (typeof parsed.vehicle.glow === "string" && parsed.vehicle.glow in VEHICLE_GLOWS) {
+                this.data.vehicle.glow = parsed.vehicle.glow;
+              }
+            }
             if (parsed.keyBindings && typeof parsed.keyBindings === "object") {
               for (const action of Object.keys(this.data.keyBindings)) {
                 const val = parsed.keyBindings[action];
@@ -595,6 +690,27 @@
 
     resetDefaults() {
       this.data = this.createDefaults();
+      this.save();
+      this.notify();
+    }
+
+    setVehicleOption(category, id) {
+      const registries = {
+        design: VEHICLE_DESIGNS,
+        paint: VEHICLE_PAINTS,
+        wheels: VEHICLE_WHEELS,
+        glow: VEHICLE_GLOWS,
+      };
+      const table = registries[category];
+      if (!table || !(id in table)) return false;
+      this.data.vehicle = { ...this.data.vehicle, [category]: id };
+      this.save();
+      this.notify();
+      return true;
+    }
+
+    resetVehicleStyle() {
+      this.data.vehicle = { ...DEFAULT_VEHICLE_STYLE };
       this.save();
       this.notify();
     }
@@ -3142,6 +3258,7 @@
         reducedMotion: false,
         highContrastHud: false,
         weatherLightning: true,
+        vehicle: { ...DEFAULT_VEHICLE_STYLE },
       };
 
       // Cached screen-space gradients (rebuilt only on resize)
@@ -3241,6 +3358,26 @@
       this.visualSettings.highContrastHud = Boolean(settings.highContrastHud);
       this.visualSettings.weatherLightning =
         settings.weatherLightning === undefined ? true : Boolean(settings.weatherLightning);
+      if (settings.vehicle && typeof settings.vehicle === "object") {
+        this.visualSettings.vehicle = {
+          design:
+            settings.vehicle.design in VEHICLE_DESIGNS
+              ? settings.vehicle.design
+              : DEFAULT_VEHICLE_STYLE.design,
+          paint:
+            settings.vehicle.paint in VEHICLE_PAINTS
+              ? settings.vehicle.paint
+              : DEFAULT_VEHICLE_STYLE.paint,
+          wheels:
+            settings.vehicle.wheels in VEHICLE_WHEELS
+              ? settings.vehicle.wheels
+              : DEFAULT_VEHICLE_STYLE.wheels,
+          glow:
+            settings.vehicle.glow in VEHICLE_GLOWS
+              ? settings.vehicle.glow
+              : DEFAULT_VEHICLE_STYLE.glow,
+        };
+      }
     }
 
     getEffectiveVfx() {
@@ -4238,6 +4375,262 @@
       ctx.restore();
     }
 
+    drawVehicleSprite(ctx, opts) {
+      const {
+        vehicleStyle,
+        vfxScale,
+        time,
+        speed = 0,
+        isBoosting = false,
+        isDrifting = false,
+        isBraking = false,
+        invulnTimer = 0,
+        wallFlash = 0,
+        activePower = null,
+        showHeadlights = false,
+      } = opts;
+
+      const style = vehicleStyle || DEFAULT_VEHICLE_STYLE;
+      const paint = VEHICLE_PAINTS[style.paint] || VEHICLE_PAINTS.circuit;
+      const designId = style.design in VEHICLE_DESIGNS ? style.design : "interceptor";
+      const wheelId = style.wheels in VEHICLE_WHEELS ? style.wheels : "classic";
+      const glowId = style.glow in VEHICLE_GLOWS ? style.glow : "standard";
+
+      // 1. Underglow / Aura Layer
+      const auraColor =
+        invulnTimer > 0 || wallFlash > 0.1
+          ? "rgba(255, 60, 140, 0.28)"
+          : activePower
+            ? `rgba(${activePower.rgb}, 0.26)`
+            : isBoosting
+              ? "rgba(255, 0, 204, 0.24)"
+              : isDrifting
+                ? "rgba(157, 78, 221, 0.24)"
+                : `rgba(${paint.rgb}, 0.18)`;
+
+      ctx.fillStyle = auraColor;
+      ctx.beginPath();
+      ctx.arc(0, 0, 34, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (glowId === "underglow") {
+        ctx.strokeStyle = paint.primary;
+        ctx.fillStyle = `rgba(${paint.rgb}, ${(0.2 * Math.max(0.4, vfxScale)).toFixed(3)})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(-21, -14, 42, 28, 6);
+        ctx.fill();
+        ctx.stroke();
+      } else if (glowId === "afterburner") {
+        ctx.strokeStyle = paint.secondary;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 32 + Math.sin(time * 7) * 1.5, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (glowId === "quantum") {
+        ctx.save();
+        ctx.rotate(time * 2.1);
+        ctx.strokeStyle = paint.primary;
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 33, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      if (activePower) {
+        ctx.strokeStyle = activePower.color;
+        ctx.lineWidth = activePower.id === "shield" ? 2.4 : 1.6;
+        if (activePower.id === "magnet") {
+          ctx.setLineDash([8, 6]);
+        }
+        ctx.beginPath();
+        ctx.arc(0, 0, activePower.id === "shield" ? 31 : 29, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      if (invulnTimer > 0) {
+        ctx.strokeStyle = "rgba(0, 245, 255, 0.78)";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, 28, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      if (showHeadlights && this.headlightGrad) {
+        ctx.fillStyle = this.headlightGrad;
+        ctx.beginPath();
+        ctx.moveTo(20, -8);
+        ctx.lineTo(120, -32);
+        ctx.lineTo(120, 32);
+        ctx.lineTo(20, 8);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 2. Customizable Wheels (4 corners safely inside collision footprint)
+      const wheelCoords = [
+        [-12, -12],
+        [11, -11],
+        [-12, 12],
+        [11, 11],
+      ];
+      for (let i = 0; i < wheelCoords.length; i += 1) {
+        const [wx, wy] = wheelCoords[i];
+        ctx.save();
+        ctx.translate(wx, wy);
+        ctx.fillStyle = "#080c1c";
+        ctx.strokeStyle = paint.secondary;
+        ctx.lineWidth = 1.2;
+        ctx.fillRect(-5, -2.5, 10, 5);
+        ctx.strokeRect(-5, -2.5, 10, 5);
+
+        if (wheelId === "turbine") {
+          ctx.fillStyle = paint.primary;
+          ctx.fillRect(-3.5, -1, 7, 2);
+          ctx.fillRect(-1, -2, 2, 4);
+        } else if (wheelId === "aero") {
+          ctx.strokeStyle = paint.primary;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (wheelId === "split") {
+          ctx.fillStyle = paint.primary;
+          ctx.fillRect(-4, -2.3, 8, 1.3);
+          ctx.fillRect(-4, 1.0, 8, 1.3);
+        }
+        ctx.restore();
+      }
+
+      // 3. Thruster Flame
+      const flameLen = isBoosting
+        ? 26 + Math.sin(time * 42) * 6
+        : speed > 40
+          ? 9 + (speed / 540) * 9 + Math.sin(time * 28) * 2
+          : 5;
+      const flameColor = isBoosting ? "#ff00cc" : paint.primary;
+      ctx.fillStyle = flameColor;
+      ctx.shadowColor = flameColor;
+      ctx.shadowBlur = (isBoosting ? 16 : 9) * vfxScale;
+
+      for (const wy of [-7, 7]) {
+        ctx.beginPath();
+        ctx.moveTo(-22, wy - 3);
+        ctx.lineTo(-22, wy + 3);
+        ctx.lineTo(-22 - flameLen, wy);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 4. Chassis Silhouette (Design Selection)
+      const hullStroke = isDrifting ? "#ff66df" : paint.primary;
+      ctx.shadowColor = hullStroke;
+      ctx.shadowBlur = 11 * vfxScale;
+      ctx.fillStyle = paint.body;
+      ctx.strokeStyle = hullStroke;
+      ctx.lineWidth = 2;
+
+      ctx.beginPath();
+      if (designId === "apex_gt") {
+        // Twin-prong split-nose endurance racer + rear wing bar
+        ctx.moveTo(24, -5);
+        ctx.lineTo(15, -11);
+        ctx.lineTo(-20, -12);
+        ctx.lineTo(-23, -10);
+        ctx.lineTo(-23, 10);
+        ctx.lineTo(-20, 12);
+        ctx.lineTo(15, 11);
+        ctx.lineTo(24, 5);
+        ctx.lineTo(17, 2);
+        ctx.lineTo(17, -2);
+        ctx.closePath();
+      } else if (designId === "viper_proto") {
+        // Sharp needle hypercar delta + swept canards
+        ctx.moveTo(26, 0);
+        ctx.lineTo(14, -6);
+        ctx.lineTo(6, -13);
+        ctx.lineTo(-18, -12);
+        ctx.lineTo(-23, -7);
+        ctx.lineTo(-19, 0);
+        ctx.lineTo(-23, 7);
+        ctx.lineTo(-18, 12);
+        ctx.lineTo(6, 13);
+        ctx.lineTo(14, 6);
+        ctx.closePath();
+      } else if (designId === "phantom_v8") {
+        // Wide-shoulder cyber muscle interceptor
+        ctx.moveTo(22, -7);
+        ctx.lineTo(22, 7);
+        ctx.lineTo(14, 13);
+        ctx.lineTo(-21, 13);
+        ctx.lineTo(-23, 8);
+        ctx.lineTo(-21, 0);
+        ctx.lineTo(-23, -8);
+        ctx.lineTo(-21, -13);
+        ctx.lineTo(14, -13);
+        ctx.closePath();
+      } else {
+        // Default original Interceptor MK-I wedge
+        ctx.moveTo(24, 0);
+        ctx.lineTo(14, -10);
+        ctx.lineTo(-6, -13);
+        ctx.lineTo(-22, -11);
+        ctx.lineTo(-20, 0);
+        ctx.lineTo(-22, 11);
+        ctx.lineTo(-6, 13);
+        ctx.lineTo(14, 10);
+        ctx.closePath();
+      }
+      ctx.fill();
+      ctx.stroke();
+
+      // Secondary accent trim & wing / louver details
+      ctx.strokeStyle = paint.secondary;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      if (designId === "apex_gt") {
+        ctx.moveTo(-21, -13);
+        ctx.lineTo(-21, 13);
+      } else if (designId === "phantom_v8") {
+        ctx.moveTo(10, -8);
+        ctx.lineTo(16, -8);
+        ctx.moveTo(10, 8);
+        ctx.lineTo(16, 8);
+      } else {
+        ctx.moveTo(4, -9);
+        ctx.lineTo(-14, -10);
+        ctx.moveTo(4, 9);
+        ctx.lineTo(-14, 10);
+      }
+      ctx.stroke();
+
+      // Canopy cockpit
+      ctx.fillStyle = paint.canopy;
+      ctx.strokeStyle = paint.primary;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(10, 0);
+      ctx.lineTo(0, -5);
+      ctx.lineTo(-10, -4);
+      ctx.lineTo(-10, 4);
+      ctx.lineTo(0, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      if (isBraking) {
+        ctx.fillStyle = "#ff2a85";
+        ctx.shadowColor = "#ff2a85";
+        ctx.shadowBlur = 12;
+        ctx.fillRect(-23, -10, 3, 5);
+        ctx.fillRect(-23, 5, 3, 5);
+      }
+    }
+
     drawCar(ctx, car, level, time, sim = null) {
       const vfxScale = this.getEffectiveVfx();
       const activePower = sim ? sim.activePowerUp : null;
@@ -4253,122 +4646,65 @@
       ctx.translate(car.x, car.y);
       ctx.rotate(car.angle);
 
-      const auraColor =
-        car.invulnTimer > 0 || car.wallFlash > 0.1
-          ? "rgba(255, 60, 140, 0.28)"
-          : activePower
-            ? `rgba(${activePower.rgb}, 0.26)`
-            : car.isBoosting
-              ? "rgba(255, 0, 204, 0.24)"
-              : car.isDrifting
-                ? "rgba(157, 78, 221, 0.24)"
-                : "rgba(0, 245, 255, 0.16)";
-
-      ctx.fillStyle = auraColor;
-      ctx.beginPath();
-      ctx.arc(0, 0, 34, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (activePower) {
-        ctx.strokeStyle = activePower.color;
-        ctx.lineWidth = activePower.id === "shield" ? 2.4 : 1.6;
-        if (activePower.id === "magnet") {
-          ctx.setLineDash([8, 6]);
-        }
-        ctx.beginPath();
-        ctx.arc(0, 0, activePower.id === "shield" ? 31 : 29, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-
-      if (car.invulnTimer > 0) {
-        ctx.strokeStyle = "rgba(0, 245, 255, 0.78)";
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.arc(0, 0, 28, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      if (this.headlightGrad) {
-        ctx.fillStyle = this.headlightGrad;
-        ctx.beginPath();
-        ctx.moveTo(20, -8);
-        ctx.lineTo(120, -32);
-        ctx.lineTo(120, 32);
-        ctx.lineTo(20, 8);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      const flameLen = car.isBoosting
-        ? 26 + Math.sin(time * 42) * 6
-        : car.speed > 40
-        ? 9 + (car.speed / 540) * 9 + Math.sin(time * 28) * 2
-        : 4;
-      const flameColor = car.isBoosting ? "#ff00cc" : level.accentPrimary;
-      ctx.fillStyle = flameColor;
-      ctx.shadowColor = flameColor;
-      ctx.shadowBlur = (car.isBoosting ? 16 : 9) * vfxScale;
-
-      for (const wy of [-7, 7]) {
-        ctx.beginPath();
-        ctx.moveTo(-22, wy - 3);
-        ctx.lineTo(-22, wy + 3);
-        ctx.lineTo(-22 - flameLen, wy);
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      ctx.shadowColor = car.isDrifting ? "#ff00cc" : level.accentPrimary;
-      ctx.shadowBlur = 11 * vfxScale;
-      ctx.fillStyle = "#0e1532";
-      ctx.strokeStyle = car.isDrifting ? "#ff66df" : level.accentPrimary;
-      ctx.lineWidth = 2;
-
-      ctx.beginPath();
-      ctx.moveTo(24, 0);
-      ctx.lineTo(14, -10);
-      ctx.lineTo(-6, -13);
-      ctx.lineTo(-22, -11);
-      ctx.lineTo(-20, 0);
-      ctx.lineTo(-22, 11);
-      ctx.lineTo(-6, 13);
-      ctx.lineTo(14, 10);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.strokeStyle = level.accentSecondary;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(4, -9);
-      ctx.lineTo(-14, -10);
-      ctx.moveTo(4, 9);
-      ctx.lineTo(-14, 10);
-      ctx.stroke();
-
-      ctx.fillStyle = "#162a56";
-      ctx.strokeStyle = "#00f5ff";
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      ctx.moveTo(10, 0);
-      ctx.lineTo(0, -5);
-      ctx.lineTo(-10, -4);
-      ctx.lineTo(-10, 4);
-      ctx.lineTo(0, 5);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      if (car.isBraking) {
-        ctx.fillStyle = "#ff2a85";
-        ctx.shadowColor = "#ff2a85";
-        ctx.shadowBlur = 12;
-        ctx.fillRect(-23, -10, 3, 5);
-        ctx.fillRect(-23, 5, 3, 5);
-      }
+      this.drawVehicleSprite(ctx, {
+        vehicleStyle: this.visualSettings.vehicle,
+        vfxScale,
+        time,
+        speed: car.speed,
+        isBoosting: car.isBoosting,
+        isDrifting: car.isDrifting,
+        isBraking: car.isBraking,
+        invulnTimer: car.invulnTimer,
+        wallFlash: car.wallFlash,
+        activePower,
+        showHeadlights: true,
+      });
 
       ctx.restore();
+    }
+
+    renderGaragePreview(previewCanvas, time = 0) {
+      if (!previewCanvas) return;
+      const pCtx = previewCanvas.getContext("2d");
+      if (!pCtx) return;
+      const pw = previewCanvas.width || 320;
+      const ph = previewCanvas.height || 190;
+
+      pCtx.clearRect(0, 0, pw, ph);
+      pCtx.fillStyle = "#040713";
+      pCtx.fillRect(0, 0, pw, ph);
+
+      // Subtle turntable grid
+      pCtx.strokeStyle = "rgba(0, 245, 255, 0.1)";
+      pCtx.lineWidth = 1;
+      pCtx.beginPath();
+      for (let gx = 0; gx <= pw; gx += 32) {
+        pCtx.moveTo(gx, 0);
+        pCtx.lineTo(gx, ph);
+      }
+      for (let gy = 0; gy <= ph; gy += 32) {
+        pCtx.moveTo(0, gy);
+        pCtx.lineTo(pw, gy);
+      }
+      pCtx.stroke();
+
+      pCtx.save();
+      pCtx.translate(pw * 0.5, ph * 0.5);
+      pCtx.scale(2.35, 2.35);
+      pCtx.rotate(this.visualSettings.reducedMotion ? -0.35 : time * 0.55);
+
+      this.drawVehicleSprite(pCtx, {
+        vehicleStyle: this.visualSettings.vehicle,
+        vfxScale: this.getEffectiveVfx(),
+        time,
+        speed: 320,
+        isBoosting: false,
+        isDrifting: false,
+        isBraking: false,
+        showHeadlights: false,
+      });
+
+      pCtx.restore();
     }
 
     drawPopups(ctx, popups) {
@@ -4668,6 +5004,7 @@
       this.settingsOpen = false;
       this.recordsOpen = false;
       this.trophiesOpen = false;
+      this.garageOpen = false;
       this.scorePulseTimer = 0;
       this.boostPulseTimer = 0;
       this.livesPulseTimer = 0;
@@ -4772,7 +5109,15 @@
         overlaySettings: document.getElementById("overlay-settings"),
         overlayRecords: document.getElementById("overlay-records"),
         overlayTrophies: document.getElementById("overlay-trophies"),
+        overlayGarage: document.getElementById("overlay-garage"),
         overlayTutorialComplete: document.getElementById("overlay-tutorial-complete"),
+
+        garagePreviewCanvas: document.getElementById("garage-preview-canvas"),
+        garageSpecSummary: document.getElementById("garage-spec-summary"),
+        garageDesigns: document.getElementById("garage-designs"),
+        garagePaints: document.getElementById("garage-paints"),
+        garageWheels: document.getElementById("garage-wheels"),
+        garageGlows: document.getElementById("garage-glows"),
 
         recordsGrid: document.getElementById("records-grid"),
         recFastestRun: document.getElementById("rec-fastest-run"),
@@ -4820,6 +5165,7 @@
       };
 
       this.renderLevelCards(0);
+      this.renderGarageOptions();
       this.bindButtons();
     }
 
@@ -4854,6 +5200,7 @@
       bindClick("btn-open-levels", () => this.openLevelSelect());
       bindClick("btn-open-records", () => this.openRecords());
       bindClick("btn-open-trophies", () => this.openTrophies());
+      bindClick("btn-open-garage", () => this.openGarage());
       bindClick("btn-open-settings", () => this.openSettings());
       bindClick("btn-menu-restart", () => this.handlers.onRestartFromLevelOne());
 
@@ -4895,6 +5242,14 @@
 
       bindClick("btn-close-trophies", () => this.closeTrophies());
       bindClick("btn-trophies-done", () => this.closeTrophies());
+
+      bindClick("btn-close-garage", () => this.closeGarage());
+      bindClick("btn-garage-done", () => this.closeGarage());
+      bindClick("btn-garage-reset", () => {
+        if (this.handlers.onResetVehicleStyle) {
+          this.handlers.onResetVehicleStyle();
+        }
+      });
 
       bindClick("btn-close-records", () => this.closeRecords());
       bindClick("btn-records-done", () => this.closeRecords());
@@ -5047,6 +5402,77 @@
     closeTrophies() {
       this.trophiesOpen = false;
       this.setOverlayVisibility(this.el.overlayTrophies, false);
+    }
+
+    openGarage() {
+      this.garageOpen = true;
+      this.setOverlayVisibility(this.el.overlayGarage, true);
+      if (this.handlers.onRenderGaragePreview) {
+        this.handlers.onRenderGaragePreview();
+      }
+    }
+
+    closeGarage() {
+      this.garageOpen = false;
+      this.setOverlayVisibility(this.el.overlayGarage, false);
+    }
+
+    renderGarageOptions() {
+      const renderGroup = (container, category, catalog, isPaint = false) => {
+        if (!container) return;
+        container.innerHTML = "";
+        for (const item of Object.values(catalog)) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "garage-choice-btn";
+          btn.dataset.garageCategory = category;
+          btn.dataset.garageValue = item.id;
+          if (isPaint) {
+            btn.innerHTML = `<span class="paint-swatch" style="background:${item.primary}"></span><span>${item.label}</span>`;
+          } else {
+            btn.textContent = item.label;
+          }
+          btn.addEventListener("click", (e) => {
+            e.currentTarget.blur();
+            if (this.handlers.onMenuClick) this.handlers.onMenuClick();
+            if (this.handlers.onSelectVehicleOption) {
+              this.handlers.onSelectVehicleOption(category, item.id);
+            }
+          });
+          container.appendChild(btn);
+        }
+      };
+
+      renderGroup(this.el.garageDesigns, "design", VEHICLE_DESIGNS);
+      renderGroup(this.el.garagePaints, "paint", VEHICLE_PAINTS, true);
+      renderGroup(this.el.garageWheels, "wheels", VEHICLE_WHEELS);
+      renderGroup(this.el.garageGlows, "glow", VEHICLE_GLOWS);
+    }
+
+    syncGarageUI(vehicleStyle) {
+      const v = vehicleStyle || DEFAULT_VEHICLE_STYLE;
+      const groups = [
+        [this.el.garageDesigns, v.design],
+        [this.el.garagePaints, v.paint],
+        [this.el.garageWheels, v.wheels],
+        [this.el.garageGlows, v.glow],
+      ];
+      for (const [container, activeId] of groups) {
+        if (!container || !container.children) continue;
+        for (let i = 0; i < container.children.length; i += 1) {
+          const btn = container.children[i];
+          if (btn && btn.dataset) {
+            btn.classList.toggle("is-selected", btn.dataset.garageValue === activeId);
+          }
+        }
+      }
+      if (this.el.garageSpecSummary) {
+        const d = VEHICLE_DESIGNS[v.design] || VEHICLE_DESIGNS.interceptor;
+        const p = VEHICLE_PAINTS[v.paint] || VEHICLE_PAINTS.circuit;
+        const w = VEHICLE_WHEELS[v.wheels] || VEHICLE_WHEELS.classic;
+        const g = VEHICLE_GLOWS[v.glow] || VEHICLE_GLOWS.standard;
+        this.el.garageSpecSummary.textContent = `${d.label} • ${p.label} • ${w.label} • ${g.label}`;
+      }
     }
 
     renderTrophyView(snapshot) {
@@ -5241,6 +5667,7 @@
         this.el.settingGhostEnabled.checked =
           settings.ghostEnabled === undefined ? true : Boolean(settings.ghostEnabled);
       }
+      this.syncGarageUI(settings.vehicle);
 
       if (this.el.appShell) {
         this.el.appShell.classList.toggle("is-reduced-motion", Boolean(settings.reducedMotion));
@@ -5447,6 +5874,7 @@
         this.closeSettings();
         this.closeRecords();
         this.closeTrophies();
+        this.closeGarage();
       }
 
       const isPlaying = state === GAME_STATES.PLAYING;
@@ -5867,6 +6295,17 @@
         onToggleGhostEnabled: (enabled) => {
           this.settings.update({ ghostEnabled: Boolean(enabled) });
         },
+        onSelectVehicleOption: (category, id) => {
+          this.settings.setVehicleOption(category, id);
+          this.renderer.renderGaragePreview(this.hud.el.garagePreviewCanvas, this.sim.visualTime);
+        },
+        onResetVehicleStyle: () => {
+          this.settings.resetVehicleStyle();
+          this.renderer.renderGaragePreview(this.hud.el.garagePreviewCanvas, this.sim.visualTime);
+        },
+        onRenderGaragePreview: () => {
+          this.renderer.renderGaragePreview(this.hud.el.garagePreviewCanvas, this.sim.visualTime);
+        },
         onStartRebind: (action) => {
           this.input.startListening(
             action,
@@ -5919,6 +6358,10 @@
       };
 
       this.input.onCloseModal = () => {
+        if (this.hud.garageOpen) {
+          this.hud.closeGarage();
+          return true;
+        }
         if (this.hud.trophiesOpen) {
           this.hud.closeTrophies();
           return true;
@@ -6620,6 +7063,12 @@
           this.car,
           this.getCurrentLevel()
         );
+        if (this.hud.garageOpen) {
+          this.renderer.renderGaragePreview(
+            this.hud.el.garagePreviewCanvas,
+            this.sim.visualTime
+          );
+        }
 
         this.rafId = window.requestAnimationFrame(tick);
       };
