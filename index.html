@@ -56,6 +56,16 @@
           </div>
         </div>
 
+        <div class="hud-card hud-card--powerup" data-metric="powerup" id="hud-card-powerup" data-powerup="none" title="Active Power-Up &amp; Remaining Duration">
+          <div class="boost-header">
+            <span class="hud-label" id="hud-powerup-name">POWER-UP</span>
+            <span class="hud-value hud-value--cyan" id="hud-powerup-timer">NONE</span>
+          </div>
+          <div class="boost-track powerup-track" role="progressbar" aria-label="Power-Up Duration" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hud-powerup-bar-wrap">
+            <div class="powerup-fill" id="hud-powerup-fill" style="width: 0%;"></div>
+          </div>
+        </div>
+
         <div class="hud-card hud-card--weather" data-metric="weather" id="hud-card-weather" data-weather="dry" title="Current Weather &amp; Road Grip">
           <span class="hud-label">CONDITION</span>
           <span class="hud-value hud-value--cyan" id="hud-weather">DRY • 100%</span>

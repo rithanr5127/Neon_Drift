@@ -85,6 +85,14 @@ Optional atmospheric weather and predictable surface-grip conditions configured 
 - **Rain, Fog & Wet Asphalt**: Pooled diagonal rain streaks, ground splash ripples, subtle road specular sheen, and outer-perimeter atmospheric fog gradients keep obstacles and cores unobstructed.
 - **Optional Lightning & Change Alerts**: Ion Storm sectors trigger optional lightning flashes/bolts (disabled automatically in Reduced Motion mode), while mid-sector weather shifts trigger HUD Condition badge updates and on-screen road-condition banners.
 
+### Advanced Power-Up System
+Collectible track power-ups spawn cleanly alongside Energy Cores on balanced cooldowns (`14.5s–16s`) using a single mutually exclusive active slot (preventing overlapping effect stacking):
+- **Shield** (`#00ff9d` Hex Crest, `7.0s`): Absorbs 1 moving blocker impact without losing a life.
+- **2X Score Multiplier** (`#ffd60a` Gold Starburst, `8.0s`): Doubles points earned from drifting and Energy Core pickups (`+300`).
+- **Core Magnet** (`#b366ff` Violet Magnet, `7.5s`): Pulls active Energy Cores within `255px` toward the vehicle.
+- **Overdrive / Speed Surge** (`#ff6b00` Orange Chevrons, `5.5s`): Raises top speed (`670` normal / `860` boosting) and acceleration without draining Boost Energy.
+- Active power-up name, color-coded progress bar, and countdown timer appear in both the top HUD and on-canvas telemetry.
+
 ## Levels & Objectives
 
 ### Level 01 — DRIFT TRAINING

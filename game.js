@@ -310,6 +310,53 @@
     },
   });
 
+  /**
+   * Advanced power-up definitions placed alongside Energy Cores.
+   * Mutually exclusive single active slot prevents unfair effect stacking.
+   */
+  const POWER_UP_TYPES = Object.freeze({
+    shield: {
+      id: "shield",
+      label: "SHIELD",
+      hudLabel: "SHIELD",
+      badgeText: "SHIELD",
+      color: "#00ff9d",
+      rgb: "0, 255, 157",
+      duration: 7.0,
+      respawnTime: 16.0,
+    },
+    multiplier: {
+      id: "multiplier",
+      label: "2X SCORE",
+      hudLabel: "2X SCORE",
+      badgeText: "2X SCORE",
+      color: "#ffd60a",
+      rgb: "255, 214, 10",
+      duration: 8.0,
+      respawnTime: 15.0,
+    },
+    magnet: {
+      id: "magnet",
+      label: "MAGNET",
+      hudLabel: "CORE MAGNET",
+      badgeText: "MAGNET",
+      color: "#b366ff",
+      rgb: "179, 102, 255",
+      duration: 7.5,
+      respawnTime: 15.5,
+    },
+    speed: {
+      id: "speed",
+      label: "OVERDRIVE",
+      hudLabel: "SPEED SURGE",
+      badgeText: "TURBO",
+      color: "#ff6b00",
+      rgb: "255, 107, 0",
+      duration: 5.5,
+      respawnTime: 14.5,
+    },
+  });
+
   function clamp(val, min, max) {
     return Math.max(min, Math.min(max, val));
   }
@@ -1812,10 +1859,14 @@
             i % 3 === 0 ? 0 : i % 2 === 0 ? lateralSpread : -lateralSpread;
         }
 
+        const ox = pt.x + pt.nx * lateralPattern;
+        const oy = pt.y + pt.ny * lateralPattern;
         orbs.push({
           id: i,
-          x: pt.x + pt.nx * lateralPattern,
-          y: pt.y + pt.ny * lateralPattern,
+          x: ox,
+          y: oy,
+          baseX: ox,
+          baseY: oy,
           radius: 14,
           active: true,
           respawnTimer: 0,
@@ -1823,6 +1874,40 @@
         });
       }
       return orbs;
+    }
+
+    /**
+     * Places staggered, balanced power-up pads around the circuit without
+     * overlapping Energy Core spawn indices.
+     */
+    createPowerUps() {
+      const types = this.level.hasObstacles
+        ? ["shield", "multiplier", "magnet", "speed"]
+        : ["multiplier", "magnet", "speed"];
+      const count = types.length;
+      const n = this.points.length;
+      const powerUps = [];
+
+      for (let i = 0; i < count; i += 1) {
+        const frac = (i + 0.38) / count;
+        const idx = Math.floor(frac * n) % n;
+        const pt = this.points[idx];
+        const side = i % 2 === 0 ? -1 : 1;
+        const offset = side * Math.min(34, this.roadHalfWidth * 0.28);
+        const typeCfg = POWER_UP_TYPES[types[i]];
+
+        powerUps.push({
+          id: i,
+          type: typeCfg.id,
+          x: pt.x + pt.nx * offset,
+          y: pt.y + pt.ny * offset,
+          radius: 17,
+          active: true,
+          respawnTimer: 0,
+          pulsePhase: i * 1.4,
+        });
+      }
+      return powerUps;
     }
 
     createObstacles() {
@@ -2356,8 +2441,12 @@
       let forwardSpeed = this.vx * fx + this.vy * fy;
       let lateralSpeed = this.vx * rx + this.vy * ry;
 
+      const activePowerId = sim && sim.activePowerUp ? sim.activePowerUp.id : "";
+      const hasSpeedSurge = activePowerId === "speed";
+      const scoreMult = activePowerId === "multiplier" ? 2 : 1;
+
       if (throttle > 0) {
-        forwardSpeed += 700 * dt;
+        forwardSpeed += (hasSpeedSurge ? 900 : 700) * dt;
       }
       if (this.isBoosting) {
         forwardSpeed += 540 * dt;
@@ -2375,7 +2464,13 @@
         forwardSpeed *= Math.exp(-1.4 * dt);
       }
 
-      const maxForwardSpeed = this.isBoosting ? 790 : 540;
+      const maxForwardSpeed = hasSpeedSurge
+        ? this.isBoosting
+          ? 860
+          : 670
+        : this.isBoosting
+          ? 790
+          : 540;
       if (forwardSpeed > maxForwardSpeed) {
         forwardSpeed -= (forwardSpeed - maxForwardSpeed) * Math.min(1, 5.5 * dt);
       }
@@ -2407,7 +2502,7 @@
 
       if (this.isDrifting) {
         this.driftDuration += dt;
-        const ptsPerSec = 135 * (0.6 + this.driftIntensity * 0.8);
+        const ptsPerSec = 135 * (0.6 + this.driftIntensity * 0.8) * scoreMult;
         const gained = ptsPerSec * dt;
         this.driftScoreBuffer += gained;
         sim.score += gained;
@@ -2704,10 +2799,11 @@
       this.drawTrack(ctx, level, sim);
       this.drawTireMarks(ctx, sim.tireMarks);
       this.drawCollectibles(ctx, sim.collectibles, sim.visualTime);
+      this.drawPowerUps(ctx, sim.powerUps, sim.visualTime);
       this.drawObstacles(ctx, sim.obstacles, sim.visualTime);
       this.drawRings(ctx, sim.rings);
       this.drawParticles(ctx, sim.particles);
-      this.drawCar(ctx, car, level, sim.visualTime);
+      this.drawCar(ctx, car, level, sim.visualTime, sim);
       this.drawPopups(ctx, sim.popups);
       this.drawRoadsideHolograms(ctx, level, envTime);
       this.drawRoadsideBillboards(ctx, level, envTime);
@@ -3344,6 +3440,110 @@
       ctx.restore();
     }
 
+    drawPowerUps(ctx, powerUps, time) {
+      if (!powerUps || powerUps.length === 0) return;
+      const vfxScale = this.getEffectiveVfx();
+      const reduceMotion = this.visualSettings.reducedMotion;
+
+      ctx.save();
+      for (let i = 0; i < powerUps.length; i += 1) {
+        const p = powerUps[i];
+        if (!p.active) continue;
+        const cfg = POWER_UP_TYPES[p.type] || POWER_UP_TYPES.shield;
+        const pulse = reduceMotion ? 1 : 1 + 0.12 * Math.sin(time * 4.2 + p.pulsePhase);
+        const r = p.radius * pulse;
+
+        ctx.save();
+        ctx.translate(p.x, p.y);
+
+        // Colored outer aura & rotating dashed beacon ring (clearly distinct from Cyan Energy Cores)
+        ctx.fillStyle = `rgba(${cfg.rgb}, ${(0.18 * Math.max(0.4, vfxScale)).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.65, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.rotate(reduceMotion ? 0 : time * 1.8 + p.pulsePhase);
+        ctx.strokeStyle = cfg.color;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.15, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+
+        // Dark contrast badge disk
+        ctx.fillStyle = "rgba(8, 12, 26, 0.92)";
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = cfg.color;
+        ctx.fillStyle = cfg.color;
+        ctx.lineWidth = 2;
+
+        if (cfg.id === "shield") {
+          // Hexagonal shield crest
+          ctx.beginPath();
+          for (let k = 0; k < 6; k += 1) {
+            const ang = (k / 6) * Math.PI * 2 - Math.PI * 0.5;
+            const px = Math.cos(ang) * r * 0.62;
+            const py = Math.sin(ang) * r * 0.62;
+            if (k === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(-4, 0);
+          ctx.lineTo(0, 4);
+          ctx.lineTo(5, -4);
+          ctx.stroke();
+        } else if (cfg.id === "multiplier") {
+          // Gold starburst border + crisp 2X badge
+          ctx.beginPath();
+          for (let k = 0; k < 8; k += 1) {
+            const ang = (k / 8) * Math.PI * 2 + (reduceMotion ? 0 : time * 1.1);
+            const rad = k % 2 === 0 ? r * 0.72 : r * 0.45;
+            const px = Math.cos(ang) * rad;
+            const py = Math.sin(ang) * rad;
+            if (k === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.stroke();
+          ctx.font = "bold 9px monospace";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("2X", 0, 0.5);
+        } else if (cfg.id === "magnet") {
+          // Violet horseshoe magnet + inward field arc
+          ctx.beginPath();
+          ctx.arc(0, -1, r * 0.42, Math.PI, 0, false);
+          ctx.lineTo(r * 0.42, r * 0.38);
+          ctx.moveTo(-r * 0.42, -1);
+          ctx.lineTo(-r * 0.42, r * 0.38);
+          ctx.stroke();
+          ctx.fillRect(-r * 0.52, r * 0.3, r * 0.24, 3);
+          ctx.fillRect(r * 0.28, r * 0.3, r * 0.24, 3);
+        } else {
+          // Solar orange double-chevron overdrive arrows
+          for (let c = -1; c <= 1; c += 2) {
+            const oy = c * 3.5;
+            ctx.beginPath();
+            ctx.moveTo(-5.5, oy + 3);
+            ctx.lineTo(0, oy - 3.5);
+            ctx.lineTo(5.5, oy + 3);
+            ctx.stroke();
+          }
+        }
+
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
     drawObstacles(ctx, obstacles, time) {
       if (!obstacles || obstacles.length === 0) return;
 
@@ -3422,8 +3622,9 @@
       ctx.restore();
     }
 
-    drawCar(ctx, car, level, time) {
+    drawCar(ctx, car, level, time, sim = null) {
       const vfxScale = this.getEffectiveVfx();
+      const activePower = sim ? sim.activePowerUp : null;
       ctx.save();
       if (
         !this.visualSettings.reducedMotion &&
@@ -3439,16 +3640,30 @@
       const auraColor =
         car.invulnTimer > 0 || car.wallFlash > 0.1
           ? "rgba(255, 60, 140, 0.28)"
-          : car.isBoosting
-          ? "rgba(255, 0, 204, 0.24)"
-          : car.isDrifting
-          ? "rgba(157, 78, 221, 0.24)"
-          : "rgba(0, 245, 255, 0.16)";
+          : activePower
+            ? `rgba(${activePower.rgb}, 0.26)`
+            : car.isBoosting
+              ? "rgba(255, 0, 204, 0.24)"
+              : car.isDrifting
+                ? "rgba(157, 78, 221, 0.24)"
+                : "rgba(0, 245, 255, 0.16)";
 
       ctx.fillStyle = auraColor;
       ctx.beginPath();
       ctx.arc(0, 0, 34, 0, Math.PI * 2);
       ctx.fill();
+
+      if (activePower) {
+        ctx.strokeStyle = activePower.color;
+        ctx.lineWidth = activePower.id === "shield" ? 2.4 : 1.6;
+        if (activePower.id === "magnet") {
+          ctx.setLineDash([8, 6]);
+        }
+        ctx.beginPath();
+        ctx.arc(0, 0, activePower.id === "shield" ? 31 : 29, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
 
       if (car.invulnTimer > 0) {
         ctx.strokeStyle = "rgba(0, 245, 255, 0.78)";
@@ -3580,6 +3795,12 @@
       } else if (car.isBoosting) {
         ctx.fillStyle = hiContrast ? "#00ffff" : "#00f5ff";
         ctx.fillText("BOOST ENGAGED", 16, 66);
+      }
+
+      if (sim.activePowerUp && sim.activePowerUp.remaining > 0) {
+        const pu = sim.activePowerUp;
+        ctx.fillStyle = hiContrast ? "#ffffff" : pu.color;
+        ctx.fillText(`${pu.badgeText} ${pu.remaining.toFixed(1)}S`, 16, 86);
       }
       ctx.restore();
     }
@@ -3826,6 +4047,8 @@
         timer: "",
         boost: -1,
         boostEmpty: null,
+        powerUpKey: "",
+        powerUpPct: -1,
         gamepadConnected: null,
         gamepadLabel: "",
         weatherId: "",
@@ -3849,6 +4072,11 @@
         boostText: document.getElementById("hud-boost-text"),
         boostFill: document.getElementById("hud-boost-fill"),
         boostBarWrap: document.getElementById("hud-boost-bar-wrap"),
+        cardPowerUp: document.getElementById("hud-card-powerup"),
+        powerUpName: document.getElementById("hud-powerup-name"),
+        powerUpTimer: document.getElementById("hud-powerup-timer"),
+        powerUpFill: document.getElementById("hud-powerup-fill"),
+        powerUpBarWrap: document.getElementById("hud-powerup-bar-wrap"),
         gamepadText: document.getElementById("hud-gamepad"),
         weatherText: document.getElementById("hud-weather"),
 
@@ -4466,6 +4694,34 @@
           this.el.touchBoost.classList.toggle("is-depleted", boostEmpty);
         }
       }
+
+      const pu = sim.activePowerUp;
+      const puKey = pu ? `${pu.id}:${pu.remaining.toFixed(1)}` : "none";
+      const puPct =
+        pu && pu.duration > 0
+          ? clamp(Math.round((pu.remaining / pu.duration) * 100), 0, 100)
+          : 0;
+      if (cache.powerUpKey !== puKey) {
+        cache.powerUpKey = puKey;
+        if (this.el.cardPowerUp) {
+          this.el.cardPowerUp.dataset.powerup = pu ? pu.id : "none";
+        }
+        if (this.el.powerUpName) {
+          this.el.powerUpName.textContent = pu ? pu.hudLabel : "POWER-UP";
+        }
+        if (this.el.powerUpTimer) {
+          this.el.powerUpTimer.textContent = pu ? `${pu.remaining.toFixed(1)}S` : "NONE";
+        }
+      }
+      if (cache.powerUpPct !== puPct) {
+        cache.powerUpPct = puPct;
+        if (this.el.powerUpFill) {
+          this.el.powerUpFill.style.width = `${puPct}%`;
+        }
+        if (this.el.powerUpBarWrap) {
+          this.el.powerUpBarWrap.setAttribute("aria-valuenow", String(puPct));
+        }
+      }
     }
 
     updateGamepadStatus(gamepad) {
@@ -4560,6 +4816,9 @@
           { nx: 0.66, ny: 0.78 },
         ],
         collectibles: [],
+        powerUps: [],
+        activePowerUp: null,
+        powerUpCooldown: 0,
         obstacles: [],
         tireMarks: [],
         particles: [],
@@ -4874,6 +5133,9 @@
       this.setWeatherCondition(initialWeatherId, initialWeatherId !== "dry");
 
       this.sim.collectibles = track.createEnergyCollectibles(diff);
+      this.sim.powerUps = this.tutorial.active ? [] : track.createPowerUps();
+      this.sim.activePowerUp = null;
+      this.sim.powerUpCooldown = 0;
       this.sim.obstacles = track.createObstacles();
       if (level.hasObstacles) {
         track.updateObstacles(
@@ -5440,6 +5702,9 @@
 
       this.updateDriftTrails();
       this.updateBoostParticles();
+      if (!this.tutorial.active) {
+        this.updatePowerUps(dt, diff);
+      }
       this.updateCollectibles(dt, level, diff);
       if (this.stateMachine.is(GAME_STATES.PLAYING)) {
         this.updateWeatherSystem(dt, level);
@@ -5515,6 +5780,18 @@
               this.audio.playBlockerHit();
               this.spawnRing(this.car.x, this.car.y, "255, 42, 133", 58);
               this.spawnPopup(this.car.x, this.car.y, "KEEP DODGING!", "255, 102, 223");
+              continue;
+            }
+            if (this.sim.activePowerUp && this.sim.activePowerUp.id === "shield") {
+              // Shield absorbs 1 obstacle hit cleanly and expires
+              this.sim.activePowerUp = null;
+              this.car.invulnTimer = 1.1;
+              if (this.settings.data.screenShake && !this.settings.data.reducedMotion) {
+                this.sim.screenShake = 0.22;
+              }
+              this.audio.playWallHit();
+              this.spawnRing(this.car.x, this.car.y, "0, 255, 157", 72);
+              this.spawnPopup(this.car.x, this.car.y, "SHIELD ABSORBED!", "0, 255, 157");
               continue;
             }
             this.sim.lives -= 1;
@@ -5644,13 +5921,92 @@
       }
     }
 
+    updatePowerUps(dt, diff = DIFFICULTY_PROFILES.normal) {
+      if (this.sim.activePowerUp) {
+        this.sim.activePowerUp.remaining -= dt;
+        if (this.sim.activePowerUp.remaining <= 0) {
+          this.sim.activePowerUp = null;
+        }
+      }
+
+      if (this.sim.powerUpCooldown > 0) {
+        this.sim.powerUpCooldown = Math.max(0, this.sim.powerUpCooldown - dt);
+      }
+
+      // Magnet pulls nearby active Energy Cores smoothly toward vehicle
+      if (this.sim.activePowerUp && this.sim.activePowerUp.id === "magnet") {
+        const magnetRange = 255;
+        const magnetRangeSq = magnetRange * magnetRange;
+        const pullStep = 340 * dt;
+        for (let i = 0; i < this.sim.collectibles.length; i += 1) {
+          const orb = this.sim.collectibles[i];
+          if (!orb.active) continue;
+          const dx = this.car.x - orb.x;
+          const dy = this.car.y - orb.y;
+          const distSq = dx * dx + dy * dy;
+          if (distSq > 4 && distSq <= magnetRangeSq) {
+            const dist = Math.sqrt(distSq);
+            const move = Math.min(dist, pullStep);
+            orb.x += (dx / dist) * move;
+            orb.y += (dy / dist) * move;
+          }
+        }
+      }
+
+      const hitRadius = this.car.radius + diff.pickupMargin;
+      for (let i = 0; i < this.sim.powerUps.length; i += 1) {
+        const pad = this.sim.powerUps[i];
+        const cfg = POWER_UP_TYPES[pad.type] || POWER_UP_TYPES.shield;
+        if (!pad.active) {
+          pad.respawnTimer -= dt;
+          if (pad.respawnTimer <= 0) {
+            pad.active = true;
+          }
+          continue;
+        }
+
+        if (this.sim.powerUpCooldown > 0) continue;
+
+        const dx = this.car.x - pad.x;
+        const dy = this.car.y - pad.y;
+        const rSum = hitRadius + pad.radius;
+        if (dx * dx + dy * dy <= rSum * rSum) {
+          pad.active = false;
+          pad.respawnTimer = cfg.respawnTime * diff.orbRespawnMult;
+          this.sim.powerUpCooldown = 1.0;
+
+          // Single active power-up slot prevents stacking or unbounded duration
+          this.sim.activePowerUp = {
+            id: cfg.id,
+            label: cfg.label,
+            hudLabel: cfg.hudLabel,
+            badgeText: cfg.badgeText,
+            color: cfg.color,
+            rgb: cfg.rgb,
+            remaining: cfg.duration,
+            duration: cfg.duration,
+          };
+
+          this.audio.playCorePickup();
+          this.spawnRing(pad.x, pad.y, cfg.rgb, 68);
+          this.spawnPopup(pad.x, pad.y, `${cfg.label} ACTIVE!`, cfg.rgb);
+        }
+      }
+    }
+
     updateCollectibles(dt, level, diff = DIFFICULTY_PROFILES.normal) {
       const hitRadius = this.car.radius + diff.pickupMargin;
+      const hasMultiplier =
+        this.sim.activePowerUp && this.sim.activePowerUp.id === "multiplier";
+      const coreScore = hasMultiplier ? 300 : 150;
+
       for (let i = 0; i < this.sim.collectibles.length; i += 1) {
         const orb = this.sim.collectibles[i];
         if (!orb.active) {
           orb.respawnTimer -= dt;
           if (orb.respawnTimer <= 0) {
+            orb.x = orb.baseX;
+            orb.y = orb.baseY;
             orb.active = true;
           }
           continue;
@@ -5668,7 +6024,7 @@
             this.sim.boostEnergy + diff.orbBoostAmount
           );
           this.sim.energyCollected += 1;
-          this.sim.score += 150;
+          this.sim.score += coreScore;
           if (this.tutorial.active && this.tutorial.stepIndex === 4) {
             this.tutorial.coresCollected += 1;
           }
@@ -5682,9 +6038,9 @@
             orb.x,
             orb.y,
             this.tutorial.active
-              ? `+${diff.orbBoostAmount}% BOOST  +150`
-              : `CORE ${this.sim.energyCollected}/${level.energyTarget}  +150`,
-            "0, 245, 255"
+              ? `+${diff.orbBoostAmount}% BOOST  +${coreScore}`
+              : `CORE ${this.sim.energyCollected}/${level.energyTarget}  +${coreScore}`,
+            hasMultiplier ? "255, 214, 10" : "0, 245, 255"
           );
 
           const burstCount = this.getScaledEffectCount(14);

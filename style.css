@@ -158,6 +158,60 @@ body {
   border-color: rgba(255, 0, 204, 0.28);
 }
 
+.hud-card--powerup {
+  min-width: 158px;
+  border-color: rgba(142, 164, 200, 0.25);
+  transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
+}
+
+.hud-card--powerup[data-powerup="shield"] {
+  border-color: rgba(0, 255, 157, 0.65);
+  box-shadow: 0 0 14px rgba(0, 255, 157, 0.28);
+}
+
+.hud-card--powerup[data-powerup="multiplier"] {
+  border-color: rgba(255, 214, 10, 0.65);
+  box-shadow: 0 0 14px rgba(255, 214, 10, 0.28);
+}
+
+.hud-card--powerup[data-powerup="magnet"] {
+  border-color: rgba(179, 102, 255, 0.65);
+  box-shadow: 0 0 14px rgba(179, 102, 255, 0.28);
+}
+
+.hud-card--powerup[data-powerup="speed"] {
+  border-color: rgba(255, 107, 0, 0.65);
+  box-shadow: 0 0 14px rgba(255, 107, 0, 0.28);
+}
+
+.powerup-track {
+  margin-top: 0.22rem;
+}
+
+.powerup-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--neon-cyan), var(--neon-blue));
+  transition: width 70ms linear;
+}
+
+.hud-card--powerup[data-powerup="shield"] .powerup-fill {
+  background: linear-gradient(90deg, #00c878, #00ff9d);
+}
+
+.hud-card--powerup[data-powerup="multiplier"] .powerup-fill {
+  background: linear-gradient(90deg, #ffaa00, #ffd60a);
+}
+
+.hud-card--powerup[data-powerup="magnet"] .powerup-fill {
+  background: linear-gradient(90deg, #8a2be2, #b366ff);
+}
+
+.hud-card--powerup[data-powerup="speed"] .powerup-fill {
+  background: linear-gradient(90deg, #ff3c00, #ff9500);
+}
+
 .hud-card--weather {
   min-width: 124px;
   border-color: rgba(0, 245, 255, 0.28);
