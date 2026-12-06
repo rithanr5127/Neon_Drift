@@ -1281,3 +1281,101 @@ body {
   outline: 3px solid #ffff00;
   outline-offset: 2px;
 }
+
+/* Interactive Driving Tutorial Banner */
+.tutorial-banner {
+  position: absolute;
+  top: 1.35rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 2.5rem));
+  padding: 0.85rem 1.05rem;
+  background: rgba(8, 13, 30, 0.9);
+  border: 1.5px solid var(--neon-cyan);
+  border-radius: var(--radius-md);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.65), 0 0 22px rgba(0, 245, 255, 0.28);
+  backdrop-filter: blur(10px);
+  z-index: 13;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.tutorial-banner[hidden] {
+  display: none !important;
+}
+
+.tutorial-banner-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.tutorial-badge {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--neon-cyan);
+}
+
+.tutorial-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.tutorial-title {
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--text-primary);
+}
+
+.tutorial-copy {
+  font-size: 0.84rem;
+  line-height: 1.35;
+  color: var(--text-secondary);
+}
+
+.tutorial-progress {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--neon-magenta);
+  padding-top: 0.15rem;
+}
+
+.app-shell.is-high-contrast .tutorial-banner {
+  background: #000000;
+  border: 2px solid #00ffff;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.app-shell.is-high-contrast .tutorial-copy {
+  color: #ffffff;
+}
+
+.app-shell.is-high-contrast .tutorial-progress {
+  color: #ffff00;
+}
+
+@media (max-width: 600px) {
+  .tutorial-banner {
+    top: 0.8rem;
+    padding: 0.7rem 0.8rem;
+    width: calc(100% - 1.5rem);
+  }
+
+  .tutorial-title {
+    font-size: 0.9rem;
+  }
+
+  .tutorial-copy {
+    font-size: 0.78rem;
+  }
+}

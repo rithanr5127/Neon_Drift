@@ -116,6 +116,20 @@
         </div>
       </div>
 
+      <!-- Interactive Driving Tutorial Contextual HUD Banner -->
+      <aside class="tutorial-banner" id="tutorial-banner" aria-label="Driving Tutorial Instructions" hidden>
+        <div class="tutorial-banner-top">
+          <span class="tutorial-badge" id="tutorial-step-badge">TUTORIAL // STEP 1 OF 6</span>
+          <div class="tutorial-actions">
+            <button type="button" class="btn btn--ghost btn--sm" id="btn-tutorial-restart">Restart</button>
+            <button type="button" class="btn btn--magenta-outline btn--sm" id="btn-tutorial-skip">Skip Tutorial</button>
+          </div>
+        </div>
+        <h3 class="tutorial-title" id="tutorial-step-title">ACCELERATION &amp; BRAKING</h3>
+        <p class="tutorial-copy" id="tutorial-instruction">Hold W / UP to accelerate, then hold S / DOWN to brake.</p>
+        <div class="tutorial-progress" id="tutorial-progress">Accelerate: ○ &bull; Brake: ○</div>
+      </aside>
+
       <!-- MENU / Title Screen Overlay -->
       <section class="overlay-screen is-active" id="overlay-menu" aria-labelledby="title-heading">
         <div class="panel panel--title">
@@ -141,6 +155,9 @@
           <div class="action-stack">
             <button type="button" class="btn btn--primary btn--lg" id="btn-start-game">
               Start Game
+            </button>
+            <button type="button" class="btn btn--secondary" id="btn-open-tutorial">
+              Driving Tutorial
             </button>
             <div class="action-row">
               <button type="button" class="btn btn--secondary" id="btn-open-levels">
@@ -312,9 +329,24 @@
           <div class="action-stack">
             <button type="button" class="btn btn--primary" id="btn-resume-game">Resume</button>
             <button type="button" class="btn btn--magenta-outline" id="btn-paused-restart">Restart</button>
+            <button type="button" class="btn btn--magenta-outline" id="btn-paused-skip-tutorial" hidden>Skip Tutorial</button>
             <button type="button" class="btn btn--secondary" id="btn-paused-levels">Level Selection</button>
             <button type="button" class="btn btn--secondary" id="btn-paused-settings">Settings</button>
             <button type="button" class="btn btn--ghost" id="btn-paused-menu">Main Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tutorial Complete Overlay -->
+      <section class="overlay-screen" id="overlay-tutorial-complete" aria-labelledby="tut-complete-heading" hidden>
+        <div class="panel panel--compact">
+          <span class="panel-eyebrow">DRIVING ACADEMY // CERTIFIED</span>
+          <h2 class="panel-title title-neon-cyan" id="tut-complete-heading">TUTORIAL COMPLETE</h2>
+          <p class="panel-copy">All 6 core skills mastered. Ready for Level 1: Drift Training!</p>
+          <div class="action-stack">
+            <button type="button" class="btn btn--primary" id="btn-tut-start-level1">Start Level 1</button>
+            <button type="button" class="btn btn--secondary" id="btn-tut-replay">Replay Tutorial</button>
+            <button type="button" class="btn btn--ghost" id="btn-tut-menu">Main Menu</button>
           </div>
         </div>
       </section>

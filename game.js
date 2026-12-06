@@ -1603,6 +1603,34 @@
       });
     }
 
+    createTutorialObstacles() {
+      const n = this.points.length;
+      const configs = [
+        { frac: 0.36, type: "sweeper", speed: 1.5, phase: 0.0, halfW: 24, halfH: 11 },
+        { frac: 0.72, type: "sweeper", speed: 1.7, phase: 1.8, halfW: 24, halfH: 11 },
+      ];
+
+      return configs.map((cfg, idx) => {
+        const baseIdx = Math.floor(cfg.frac * n) % n;
+        const pt = this.points[baseIdx];
+        return {
+          id: idx,
+          type: cfg.type,
+          baseIdx,
+          speed: cfg.speed,
+          phase: cfg.phase,
+          span: 0,
+          halfW: cfg.halfW,
+          halfH: cfg.halfH,
+          x: pt.x,
+          y: pt.y,
+          angle: Math.atan2(pt.ny, pt.nx),
+          trail: [],
+          trailHead: 0,
+        };
+      });
+    }
+
     updateObstacles(obstacles, time) {
       const n = this.points.length;
       const sweepAmplitude = this.roadHalfWidth - 36;
@@ -2761,6 +2789,14 @@
         },
         overlayLevels: document.getElementById("overlay-levels"),
         overlaySettings: document.getElementById("overlay-settings"),
+        overlayTutorialComplete: document.getElementById("overlay-tutorial-complete"),
+
+        tutorialBanner: document.getElementById("tutorial-banner"),
+        tutorialStepBadge: document.getElementById("tutorial-step-badge"),
+        tutorialStepTitle: document.getElementById("tutorial-step-title"),
+        tutorialInstruction: document.getElementById("tutorial-instruction"),
+        tutorialProgress: document.getElementById("tutorial-progress"),
+        btnPausedSkipTutorial: document.getElementById("btn-paused-skip-tutorial"),
 
         settingMasterVol: document.getElementById("setting-master-volume"),
         settingMasterVolVal: document.getElementById("setting-master-volume-val"),
@@ -2814,9 +2850,16 @@
       }
 
       bindClick("btn-start-game", () => this.handlers.onStart());
+      bindClick("btn-open-tutorial", () => this.handlers.onStartTutorial());
       bindClick("btn-open-levels", () => this.openLevelSelect());
       bindClick("btn-open-settings", () => this.openSettings());
       bindClick("btn-menu-restart", () => this.handlers.onRestartFromLevelOne());
+
+      bindClick("btn-tutorial-skip", () => this.handlers.onSkipTutorial());
+      bindClick("btn-tutorial-restart", () => this.handlers.onStartTutorial());
+      bindClick("btn-tut-start-level1", () => this.handlers.onSkipTutorial());
+      bindClick("btn-tut-replay", () => this.handlers.onStartTutorial());
+      bindClick("btn-tut-menu", () => this.handlers.onMenu());
 
       bindClick("btn-hud-pause", () => this.handlers.onTogglePause());
       bindClick("btn-hud-levels", () => this.handlers.onHudLevels());
@@ -2830,6 +2873,7 @@
 
       bindClick("btn-resume-game", () => this.handlers.onResume());
       bindClick("btn-paused-restart", () => this.handlers.onRestart());
+      bindClick("btn-paused-skip-tutorial", () => this.handlers.onSkipTutorial());
       bindClick("btn-paused-levels", () => this.openLevelSelect());
       bindClick("btn-paused-settings", () => this.openSettings());
       bindClick("btn-paused-menu", () => this.handlers.onMenu());
@@ -3076,9 +3120,29 @@
       }
     }
 
-    syncState(state, sim, level) {
+    syncState(state, sim, level, tutorialActive = false) {
       for (const [overlayState, element] of Object.entries(this.el.overlays)) {
-        this.setOverlayVisibility(element, overlayState === state);
+        const showThis =
+          overlayState === state &&
+          !(tutorialActive && state === GAME_STATES.LEVEL_COMPLETE);
+        this.setOverlayVisibility(element, showThis);
+      }
+
+      if (this.el.overlayTutorialComplete) {
+        this.setOverlayVisibility(
+          this.el.overlayTutorialComplete,
+          tutorialActive && state === GAME_STATES.LEVEL_COMPLETE
+        );
+      }
+
+      if (this.el.tutorialBanner) {
+        this.el.tutorialBanner.hidden = !(
+          tutorialActive && state === GAME_STATES.PLAYING
+        );
+      }
+
+      if (this.el.btnPausedSkipTutorial) {
+        this.el.btnPausedSkipTutorial.hidden = !tutorialActive;
       }
 
       const canPause = state === GAME_STATES.PLAYING || state === GAME_STATES.PAUSED;
@@ -3128,12 +3192,29 @@
           : "TRAINING";
       }
 
-      this.updateTelemetry(sim, level);
+      this.updateTelemetry(sim, level, tutorialActive);
     }
 
-    updateTelemetry(sim, level) {
+    updateTutorialBanner(stepNum, totalSteps, title, instruction, progressText) {
+      if (this.el.tutorialStepBadge) {
+        this.el.tutorialStepBadge.textContent = `TUTORIAL // STEP ${stepNum} OF ${totalSteps}`;
+      }
+      if (this.el.tutorialStepTitle) {
+        this.el.tutorialStepTitle.textContent = title;
+      }
+      if (this.el.tutorialInstruction) {
+        this.el.tutorialInstruction.textContent = instruction;
+      }
+      if (this.el.tutorialProgress) {
+        this.el.tutorialProgress.textContent = progressText;
+      }
+    }
+
+    updateTelemetry(sim, level, tutorialActive = false) {
       const cache = this._lastTelemetry;
-      const objStr = `${sim.energyCollected} / ${level.energyTarget}`;
+      const objStr = tutorialActive
+        ? `STEP ${sim.tutorialStep || 1}/6`
+        : `${sim.energyCollected} / ${level.energyTarget}`;
       if (cache.objective !== objStr) {
         cache.objective = objStr;
         this.el.objective.textContent = objStr;
@@ -3266,6 +3347,7 @@
         timeRemaining: 0,
         boostEnergy: 50,
         energyCollected: 0,
+        tutorialStep: 1,
         lives: Infinity,
         gameOverReason: "",
         visualTime: 0,
@@ -3285,6 +3367,22 @@
         { x: 0, y: 0 },
       ];
       this.hasPrevWheels = false;
+
+      this.tutorial = {
+        active: false,
+        stepIndex: 0,
+        accelDone: false,
+        brakeDone: false,
+        brakeTimer: 0,
+        leftDone: false,
+        rightDone: false,
+        leftTimer: 0,
+        rightTimer: 0,
+        driftTimer: 0,
+        boostTimer: 0,
+        coresCollected: 0,
+        avoidTimer: 0,
+      };
 
       // Pre-allocated car callbacks (zero per-frame allocation)
       this.carCallbacks = {
@@ -3328,6 +3426,8 @@
 
       this.hud = new HUDController({
         onStart: () => this.startGame(),
+        onStartTutorial: () => this.startTutorial(),
+        onSkipTutorial: () => this.skipTutorial(),
         onLaunchLevel: (idx) => this.launchSelectedLevel(idx),
         onPreviewLevelInMenu: (idx) => this.previewLevelInMenu(idx),
         onRestart: () => this.restart(),
@@ -3438,7 +3538,12 @@
         } else if (nextState === GAME_STATES.GAME_OVER) {
           this.audio.playGameOver();
         }
-        this.hud.syncState(nextState, this.sim, this.getCurrentLevel());
+        this.hud.syncState(
+          nextState,
+          this.sim,
+          this.getCurrentLevel(),
+          this.tutorial.active
+        );
       });
 
       this.configureLevelSession(0, true);
@@ -3466,12 +3571,18 @@
 
     launchSelectedLevel(index) {
       if (index < 0 || index >= LEVELS.length) return;
+      this.tutorial.active = false;
       this.configureLevelSession(index, true);
       this.hud.closeLevelSelect();
       if (!this.stateMachine.is(GAME_STATES.PLAYING)) {
         this.stateMachine.transition(GAME_STATES.PLAYING);
       } else {
-        this.hud.syncState(GAME_STATES.PLAYING, this.sim, this.getCurrentLevel());
+        this.hud.syncState(
+          GAME_STATES.PLAYING,
+          this.sim,
+          this.getCurrentLevel(),
+          this.tutorial.active
+        );
       }
     }
 
@@ -3513,32 +3624,254 @@
       this.sim.popups.length = 0;
 
       this.hud.setSelectedLevel(level);
-      this.hud.updateTelemetry(this.sim, level);
+      this.hud.updateTelemetry(this.sim, level, this.tutorial.active);
+    }
+
+    resetTutorialState() {
+      this.tutorial.stepIndex = 0;
+      this.tutorial.accelDone = false;
+      this.tutorial.brakeDone = false;
+      this.tutorial.brakeTimer = 0;
+      this.tutorial.leftDone = false;
+      this.tutorial.rightDone = false;
+      this.tutorial.leftTimer = 0;
+      this.tutorial.rightTimer = 0;
+      this.tutorial.driftTimer = 0;
+      this.tutorial.boostTimer = 0;
+      this.tutorial.coresCollected = 0;
+      this.tutorial.avoidTimer = 0;
+      this.sim.tutorialStep = 1;
+    }
+
+    startTutorial() {
+      this.tutorial.active = true;
+      this.resetTutorialState();
+      this.configureLevelSession(0, true);
+      this.sim.bannerTimer = 0;
+      this.hud.closeLevelSelect();
+      this.hud.closeSettings();
+      this.syncTutorialHUD();
+
+      if (!this.stateMachine.is(GAME_STATES.PLAYING)) {
+        this.stateMachine.transition(GAME_STATES.PLAYING);
+      } else {
+        this.hud.syncState(
+          GAME_STATES.PLAYING,
+          this.sim,
+          this.getCurrentLevel(),
+          true
+        );
+      }
+      if (this.hud.el.level) {
+        this.hud.el.level.textContent = "TUTORIAL // STEP 1/6";
+      }
+    }
+
+    skipTutorial() {
+      this.tutorial.active = false;
+      this.configureLevelSession(0, true);
+      this.hud.closeLevelSelect();
+      if (!this.stateMachine.is(GAME_STATES.PLAYING)) {
+        this.stateMachine.transition(GAME_STATES.PLAYING);
+      } else {
+        this.hud.syncState(GAME_STATES.PLAYING, this.sim, this.getCurrentLevel(), false);
+      }
+    }
+
+    advanceTutorialStep() {
+      const t = this.tutorial;
+      t.stepIndex += 1;
+      this.sim.tutorialStep = t.stepIndex + 1;
+
+      if (t.stepIndex >= 6) {
+        this.sim.obstacles.length = 0;
+        this.spawnRing(this.car.x, this.car.y, "0, 245, 255", 85);
+        this.stateMachine.transition(GAME_STATES.LEVEL_COMPLETE);
+        return;
+      }
+
+      this.audio.playCorePickup();
+      this.spawnRing(this.car.x, this.car.y, "0, 245, 255", 66);
+      this.spawnPopup(this.car.x, this.car.y, "STEP CLEAR!", "0, 245, 255");
+
+      if (t.stepIndex === 3) {
+        // Ensure plenty of boost energy for Nitro tutorial step
+        this.sim.boostEnergy = Math.max(this.sim.boostEnergy, 65);
+      } else if (t.stepIndex === 4) {
+        // Fresh energy cores for collection step
+        t.coresCollected = 0;
+        this.sim.collectibles = this.getActiveTrack().createEnergyCollectibles();
+      } else if (t.stepIndex === 5) {
+        // Spawn 2 moving demo blockers on Level 1 circuit for avoidance step
+        t.avoidTimer = 0;
+        this.sim.obstacles = this.getActiveTrack().createTutorialObstacles();
+        this.getActiveTrack().updateObstacles(
+          this.sim.obstacles,
+          this.sim.visualTime
+        );
+      }
+
+      if (this.hud.el.level) {
+        this.hud.el.level.textContent = `TUTORIAL // STEP ${t.stepIndex + 1}/6`;
+      }
+      this.syncTutorialHUD();
+    }
+
+    syncTutorialHUD() {
+      const kb = this.settings.data.keyBindings;
+      const fmt = (action) => SettingsManager.formatKeyCode(kb[action]);
+      const t = this.tutorial;
+
+      if (t.stepIndex === 0) {
+        this.hud.updateTutorialBanner(
+          1,
+          6,
+          "ACCELERATION & BRAKING",
+          `Hold [${fmt("accelerate")}] / UP (or GAS / RT) to reach speed, then hold [${fmt("brake")}] / DOWN (or BRAKE / LT) to brake.`,
+          `Accelerate: ${t.accelDone ? "✓" : "○"} • Brake: ${t.brakeDone ? "✓" : "○"}`
+        );
+      } else if (t.stepIndex === 1) {
+        this.hud.updateTutorialBanner(
+          2,
+          6,
+          "LEFT & RIGHT STEERING",
+          `While driving, steer left with [${fmt("left")}] / LEFT and right with [${fmt("right")}] / RIGHT (or Stick / Touch Pads).`,
+          `Steer Left: ${t.leftDone ? "✓" : "○"} • Steer Right: ${t.rightDone ? "✓" : "○"}`
+        );
+      } else if (t.stepIndex === 2) {
+        this.hud.updateTutorialBanner(
+          3,
+          6,
+          "CONTROLLED DRIFTING",
+          `Build speed and hold [${fmt("left")}] or [${fmt("right")}] through a corner to slide and leave neon tire trails.`,
+          `Drift Time: ${t.driftTimer.toFixed(1)}s / 0.6s`
+        );
+      } else if (t.stepIndex === 3) {
+        this.hud.updateTutorialBanner(
+          4,
+          6,
+          "NITRO BOOST ACTIVATION",
+          `Hold [${fmt("boost")}] (or NITRO / B / RB) to ignite thrusters for a high-speed surge.`,
+          `Boost Active: ${t.boostTimer.toFixed(1)}s / 0.5s`
+        );
+      } else if (t.stepIndex === 4) {
+        this.hud.updateTutorialBanner(
+          5,
+          6,
+          "ENERGY CORE COLLECTION",
+          "Drive through glowing cyan Energy Cores to recharge Boost Energy and earn +150 score each.",
+          `Cores Collected: ${t.coresCollected} / 2`
+        );
+      } else if (t.stepIndex === 5) {
+        this.hud.updateTutorialBanner(
+          6,
+          6,
+          "OBSTACLE AVOIDANCE",
+          "Keep driving and dodge the moving magenta neon blockers—Level 2 features 7 blockers and 3 lives!",
+          `Clean Avoidance: ${t.avoidTimer.toFixed(1)}s / 4.5s`
+        );
+      }
+    }
+
+    updateTutorial(dt) {
+      const t = this.tutorial;
+      const steer = this.input.getSteerAxis();
+
+      if (t.stepIndex === 0) {
+        if (this.car.forwardSpeed >= 220) {
+          t.accelDone = true;
+        }
+        if (t.accelDone && this.input.isBraking() && this.car.speed > 40) {
+          t.brakeTimer += dt;
+          if (t.brakeTimer >= 0.2) {
+            t.brakeDone = true;
+          }
+        }
+        if (t.accelDone && t.brakeDone) {
+          this.advanceTutorialStep();
+          return;
+        }
+      } else if (t.stepIndex === 1) {
+        if (this.car.speed > 80 && steer < -0.25) {
+          t.leftTimer += dt;
+          if (t.leftTimer >= 0.3) t.leftDone = true;
+        }
+        if (this.car.speed > 80 && steer > 0.25) {
+          t.rightTimer += dt;
+          if (t.rightTimer >= 0.3) t.rightDone = true;
+        }
+        if (t.leftDone && t.rightDone) {
+          this.advanceTutorialStep();
+          return;
+        }
+      } else if (t.stepIndex === 2) {
+        if (this.car.isDrifting) {
+          t.driftTimer += dt;
+          if (t.driftTimer >= 0.6) {
+            this.advanceTutorialStep();
+            return;
+          }
+        }
+      } else if (t.stepIndex === 3) {
+        if (this.car.isBoosting) {
+          t.boostTimer += dt;
+          if (t.boostTimer >= 0.5) {
+            this.advanceTutorialStep();
+            return;
+          }
+        }
+      } else if (t.stepIndex === 4) {
+        if (t.coresCollected >= 2) {
+          this.advanceTutorialStep();
+          return;
+        }
+      } else if (t.stepIndex === 5) {
+        if (this.car.speed > 110) {
+          t.avoidTimer += dt;
+          if (t.avoidTimer >= 4.5) {
+            this.advanceTutorialStep();
+            return;
+          }
+        }
+      }
+
+      this.syncTutorialHUD();
     }
 
     startGame() {
+      this.tutorial.active = false;
       this.configureLevelSession(this.currentLevelIndex, true);
       this.hud.closeLevelSelect();
       this.stateMachine.transition(GAME_STATES.PLAYING);
     }
 
     restart() {
+      if (this.tutorial.active) {
+        this.startTutorial();
+        return;
+      }
       this.configureLevelSession(this.currentLevelIndex, true);
       this.hud.closeLevelSelect();
       if (!this.stateMachine.is(GAME_STATES.PLAYING)) {
         this.stateMachine.transition(GAME_STATES.PLAYING);
       } else {
-        this.hud.syncState(GAME_STATES.PLAYING, this.sim, this.getCurrentLevel());
+        this.hud.syncState(
+          GAME_STATES.PLAYING,
+          this.sim,
+          this.getCurrentLevel(),
+          false
+        );
       }
     }
 
     restartFromLevelOne() {
+      this.tutorial.active = false;
       this.configureLevelSession(0, true);
       this.hud.closeLevelSelect();
       if (!this.stateMachine.is(GAME_STATES.PLAYING)) {
         this.stateMachine.transition(GAME_STATES.PLAYING);
       } else {
-        this.hud.syncState(GAME_STATES.PLAYING, this.sim, this.getCurrentLevel());
+        this.hud.syncState(GAME_STATES.PLAYING, this.sim, this.getCurrentLevel(), false);
       }
     }
 
@@ -3568,6 +3901,7 @@
     }
 
     goToMenu() {
+      this.tutorial.active = false;
       this.hud.closeLevelSelect();
       this.configureLevelSession(0, true);
       this.stateMachine.transition(GAME_STATES.MENU);
@@ -3594,6 +3928,9 @@
       }
       if (settings.reducedMotion) {
         this.sim.collisionFlash = 0;
+      }
+      if (this.tutorial && this.tutorial.active) {
+        this.syncTutorialHUD();
       }
     }
 
@@ -3726,7 +4063,7 @@
 
       this.car.update(dt, this.input, this.sim, this.carCallbacks);
 
-      if (level.hasObstacles) {
+      if (level.hasObstacles || (this.tutorial.active && this.sim.obstacles.length > 0)) {
         track.updateObstacles(this.sim.obstacles, this.sim.visualTime);
         if (this.resolveObstacleCollisions(level)) {
           return;
@@ -3739,8 +4076,12 @@
       this.updateCollectibles(dt, level);
       this.updateEffects(dt);
 
+      if (this.tutorial.active) {
+        this.updateTutorial(dt);
+      }
+
       this.audio.update(dt, this.stateMachine.current, this.car, this.input);
-      this.hud.updateTelemetry(this.sim, level);
+      this.hud.updateTelemetry(this.sim, level, this.tutorial.active);
     }
 
     resolveObstacleCollisions(level) {
@@ -3795,6 +4136,17 @@
           this.car.vy = ny * 240 - this.car.vy * 0.25;
 
           if (this.car.invulnTimer <= 0) {
+            if (this.tutorial.active) {
+              this.car.invulnTimer = 1.2;
+              this.tutorial.avoidTimer = Math.max(0, this.tutorial.avoidTimer - 1.5);
+              if (this.settings.data.screenShake && !this.settings.data.reducedMotion) {
+                this.sim.screenShake = 0.25;
+              }
+              this.audio.playBlockerHit();
+              this.spawnRing(this.car.x, this.car.y, "255, 42, 133", 58);
+              this.spawnPopup(this.car.x, this.car.y, "KEEP DODGING!", "255, 102, 223");
+              continue;
+            }
             this.sim.lives -= 1;
             this.car.invulnTimer = 1.4;
             if (this.settings.data.screenShake && !this.settings.data.reducedMotion) {
@@ -3927,6 +4279,9 @@
           this.sim.boostEnergy = Math.min(100, this.sim.boostEnergy + 25);
           this.sim.energyCollected += 1;
           this.sim.score += 150;
+          if (this.tutorial.active && this.tutorial.stepIndex === 4) {
+            this.tutorial.coresCollected += 1;
+          }
 
           this.hud.triggerBoostPulse();
           this.hud.triggerScorePulse();
@@ -3936,7 +4291,9 @@
           this.spawnPopup(
             orb.x,
             orb.y,
-            `CORE ${this.sim.energyCollected}/${level.energyTarget}  +150`,
+            this.tutorial.active
+              ? `+25% BOOST  +150`
+              : `CORE ${this.sim.energyCollected}/${level.energyTarget}  +150`,
             "0, 245, 255"
           );
 
@@ -3955,7 +4312,7 @@
             );
           }
 
-          if (this.sim.energyCollected >= level.energyTarget) {
+          if (!this.tutorial.active && this.sim.energyCollected >= level.energyTarget) {
             this.handleObjectiveComplete(level);
             return;
           }

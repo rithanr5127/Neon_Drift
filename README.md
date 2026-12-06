@@ -30,6 +30,17 @@ Built purely with the browser **Web Audio API** (zero audio files or external de
 - Procedural SFX for energy core pickups, wall scrapes, blocker impacts, UI clicks, and win/loss cues
 - HUD Mute toggle (`Sound On` / `Muted`) and Volume slider with browser autoplay-restriction handling
 
+### Interactive Driving Tutorial
+Accessible from the Main Menu (`Driving Tutorial`) on Level 1's single-screen circuit without affecting regular level objectives:
+1. **Acceleration & Braking** (`W`/`S`, Touch, or Controller)
+2. **Left & Right Steering**
+3. **Controlled Drifting**
+4. **Nitro Boost Activation**
+5. **Energy Core Collection**
+6. **Obstacle Avoidance** (2 demo moving blockers)
+
+Includes contextual live instructions reflecting custom keybindings, **Skip Tutorial** (jumps straight into Level 1), and **Replay Tutorial**.
+
 ### Settings & Accessibility
 Accessible from both the **Main Menu** and the **Pause Menu** (`Settings`), with preferences saved locally in `localStorage`:
 - **Audio**: Independent Master Volume and Sound Effects (SFX) Volume sliders
