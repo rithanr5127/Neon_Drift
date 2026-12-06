@@ -80,16 +80,28 @@ Supports standard browser Gamepad API controllers simultaneously with keyboard a
 - **Objective**: Master drifting and collect **6 Energy Cores** to unlock Level 2 (`LEVEL_COMPLETE`).
 
 ### Level 02 — NEON CHALLENGE
-- **Track**: Larger, tighter multi-chicane circuit with smooth camera tracking and mini-map.
+- **Track**: Multi-chicane neon circuit (`#060d1f`) with smooth camera tracking and mini-map.
 - **Hazards**: 7 animated moving neon blockers (transverse laser sweepers and patrolling drones) and **3 Lives**.
 - **Timer**: **75-second countdown timer**.
-- **Objective**: Collect **10 Energy Cores** before time expires or all 3 lives are lost to achieve **VICTORY (`WIN`)**.
+- **Objective**: Collect **10 Energy Cores** before time expires or all 3 lives are lost to unlock Level 3 (`LEVEL_COMPLETE`).
+
+### Level 03 — MAGENTA HELIX
+- **Track**: High-speed figure-crossing helix circuit (`#100720`) with a cross-diagonal neon grid and double-chicane Apex turns.
+- **Hazards**: 9 faster moving neon blockers across crossing straights and sweeps, **3 Lives**.
+- **Timer**: **68-second countdown timer** (Normal).
+- **Objective**: Collect **12 Energy Cores** along the weaving sine route to unlock Level 4 (`LEVEL_COMPLETE`).
+
+### Level 04 — QUANTUM OVERDRIVE
+- **Track**: Tight narrow-corridor plasma reactor championship circuit (`#090418`) with concentric pulse rings and sharp hairpins.
+- **Hazards**: 11 high-speed agile neon blockers, **3 Lives**.
+- **Timer**: **62-second countdown timer** (Normal).
+- **Objective**: Collect **14 Energy Cores** on demanding apex routes before time runs out or lives expire to achieve **FINAL VICTORY (`WIN`)**.
 
 ## Scoring & Mechanics
 
 - **Drifting**: High-speed cornering or brake-assisted turns lower lateral grip for controlled arcade slides, leaving neon tire marks, sparks, and earning continuous drift points.
-- **Boost Energy Cores**: Each collected core restores `+25%` Boost Energy and awards `+150` points.
-- **Completion Bonuses**: Clearing Level 1 awards `+400` bonus points; winning Level 2 awards `+600` base bonus plus remaining-time and remaining-lives bonuses.
+- **Boost Energy Cores**: Each collected core restores boost energy (`+25%` on Normal) and awards `+150` points.
+- **Completion Bonuses**: Clearing each sector awards progressive base bonuses (`+400` L1, `+600` L2, `+800` L3, `+1000` L4) plus remaining-time (`×20/s`) and remaining-lives (`×150/life`) bonuses.
 
 ## Running Locally
 

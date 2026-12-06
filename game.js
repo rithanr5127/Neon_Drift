@@ -14,7 +14,8 @@
   });
 
   /**
-   * Complete two-level progression definitions.
+   * Complete four-level campaign progression definitions.
+   * Level 1 and Level 2 preserve their original design unchanged.
    */
   const LEVELS = Object.freeze([
     {
@@ -22,6 +23,9 @@
       code: "01",
       name: "DRIFT TRAINING",
       tier: "TRAINING",
+      environment: "training",
+      bgColor: "#04060e",
+      roadColor: "#0b1024",
       description:
         "Single-screen neon circuit. Practice drifting and collect 6 energy cores with no time limit.",
       accentPrimary: "#00f5ff",
@@ -55,6 +59,9 @@
       code: "02",
       name: "NEON CHALLENGE",
       tier: "CHALLENGE",
+      environment: "neon",
+      bgColor: "#04060e",
+      roadColor: "#0b1024",
       description:
         "Complex circuit with moving neon blockers, 3 lives, and a 75s countdown. Collect 10 energy cores.",
       accentPrimary: "#9d4edd",
@@ -85,6 +92,90 @@
         { x: -680, y: -90 },
         { x: -920, y: -380 },
         { x: -640, y: -560 },
+      ],
+    },
+    {
+      index: 2,
+      code: "03",
+      name: "MAGENTA HELIX",
+      tier: "PRO CIRCUIT",
+      environment: "helix",
+      bgColor: "#060414",
+      roadColor: "#0c0a26",
+      description:
+        "Sweeping twin-apex helix track with 9 moving blockers and a 68s countdown. Collect 12 energy cores.",
+      accentPrimary: "#ff00cc",
+      accentSecondary: "#00f5ff",
+      driftAccent: "#9d4edd",
+      gridGlow: "rgba(255, 0, 204, 0.14)",
+      singleScreen: false,
+      roadHalfWidth: 114,
+      timerMode: "countdown",
+      timeLimit: 68,
+      hasObstacles: true,
+      lives: 3,
+      energyTarget: 12,
+      energyOrbCount: 16,
+      orbRespawnTime: 5.8,
+      routeStyle: "helix",
+      controlPoints: [
+        { x: -240, y: -620 },
+        { x: 360, y: -620 },
+        { x: 920, y: -460 },
+        { x: 1080, y: -60 },
+        { x: 760, y: 180 },
+        { x: 1060, y: 520 },
+        { x: 640, y: 760 },
+        { x: 120, y: 600 },
+        { x: -380, y: 740 },
+        { x: -940, y: 520 },
+        { x: -1080, y: 120 },
+        { x: -720, y: -160 },
+        { x: -1020, y: -440 },
+        { x: -660, y: -620 },
+      ],
+    },
+    {
+      index: 3,
+      code: "04",
+      name: "QUANTUM OVERDRIVE",
+      tier: "APEX REACTOR",
+      environment: "reactor",
+      bgColor: "#09040e",
+      roadColor: "#140a1a",
+      description:
+        "Solar-plasma reactor circuit with 11 aggressive blockers and a 62s countdown. Collect 14 energy cores.",
+      accentPrimary: "#ff6b35",
+      accentSecondary: "#00f5ff",
+      driftAccent: "#ff00cc",
+      gridGlow: "rgba(255, 107, 53, 0.16)",
+      singleScreen: false,
+      roadHalfWidth: 108,
+      timerMode: "countdown",
+      timeLimit: 62,
+      hasObstacles: true,
+      lives: 3,
+      energyTarget: 14,
+      energyOrbCount: 18,
+      orbRespawnTime: 5.5,
+      routeStyle: "reactor",
+      controlPoints: [
+        { x: -220, y: -680 },
+        { x: 380, y: -680 },
+        { x: 860, y: -560 },
+        { x: 1120, y: -200 },
+        { x: 840, y: 80 },
+        { x: 1140, y: 380 },
+        { x: 820, y: 720 },
+        { x: 280, y: 540 },
+        { x: -100, y: 760 },
+        { x: -640, y: 660 },
+        { x: -1080, y: 400 },
+        { x: -820, y: 60 },
+        { x: -1120, y: -260 },
+        { x: -880, y: -580 },
+        { x: -580, y: -470 },
+        { x: -380, y: -670 },
       ],
     },
   ]);
@@ -1614,8 +1705,18 @@
       for (let i = 0; i < count; i += 1) {
         const idx = Math.floor(((i + 0.65) / count) * n) % n;
         const pt = this.points[idx];
-        const lateralPattern =
-          i % 3 === 0 ? 0 : i % 2 === 0 ? lateralSpread : -lateralSpread;
+        let lateralPattern = 0;
+        if (this.level.routeStyle === "helix") {
+          // Flowing outer-to-inner drift apex weaving route
+          lateralPattern = Math.sin((i / count) * Math.PI * 4) * lateralSpread;
+        } else if (this.level.routeStyle === "reactor") {
+          // Alternating tight apex / barrier-skimming reactor route
+          const side = i % 2 === 0 ? 1 : -1;
+          lateralPattern = side * lateralSpread * (i % 4 === 0 ? 0.5 : 1.0);
+        } else {
+          lateralPattern =
+            i % 3 === 0 ? 0 : i % 2 === 0 ? lateralSpread : -lateralSpread;
+        }
 
         orbs.push({
           id: i,
@@ -1636,15 +1737,48 @@
       }
 
       const n = this.points.length;
-      const configs = [
-        { frac: 0.14, type: "sweeper", speed: 1.9, phase: 0.0, halfW: 26, halfH: 12 },
-        { frac: 0.27, type: "sweeper", speed: 2.3, phase: 1.4, halfW: 28, halfH: 12 },
-        { frac: 0.41, type: "patrol", speed: 1.25, phase: 0.5, span: 12, halfW: 22, halfH: 13 },
-        { frac: 0.54, type: "sweeper", speed: 2.5, phase: 2.2, halfW: 28, halfH: 12 },
-        { frac: 0.67, type: "sweeper", speed: 2.1, phase: 3.6, halfW: 26, halfH: 12 },
-        { frac: 0.79, type: "patrol", speed: 1.4, phase: 1.9, span: 14, halfW: 22, halfH: 13 },
-        { frac: 0.91, type: "sweeper", speed: 2.4, phase: 4.5, halfW: 28, halfH: 12 },
-      ];
+      let configs;
+
+      if (this.level.index === 2) {
+        // Level 3: 9 blockers with twin counter-phased sweepers and apex patrols
+        configs = [
+          { frac: 0.11, type: "sweeper", speed: 2.1, phase: 0.0, halfW: 26, halfH: 12 },
+          { frac: 0.21, type: "sweeper", speed: 2.1, phase: Math.PI, halfW: 26, halfH: 12 },
+          { frac: 0.32, type: "patrol", speed: 1.45, phase: 0.4, span: 13, halfW: 22, halfH: 13 },
+          { frac: 0.44, type: "sweeper", speed: 2.5, phase: 1.2, halfW: 28, halfH: 12 },
+          { frac: 0.55, type: "sweeper", speed: 2.35, phase: 2.7, halfW: 26, halfH: 12 },
+          { frac: 0.65, type: "patrol", speed: 1.55, phase: 1.9, span: 14, halfW: 22, halfH: 13 },
+          { frac: 0.76, type: "sweeper", speed: 2.6, phase: 0.8, halfW: 28, halfH: 12 },
+          { frac: 0.85, type: "sweeper", speed: 2.6, phase: 3.9, halfW: 28, halfH: 12 },
+          { frac: 0.93, type: "patrol", speed: 1.4, phase: 3.1, span: 10, halfW: 22, halfH: 12 },
+        ];
+      } else if (this.level.index === 3) {
+        // Level 4: 11 fast reactor blockers (staggered gates + patrols)
+        configs = [
+          { frac: 0.09, type: "sweeper", speed: 2.4, phase: 0.0, halfW: 26, halfH: 12 },
+          { frac: 0.17, type: "sweeper", speed: 2.5, phase: Math.PI * 0.8, halfW: 26, halfH: 12 },
+          { frac: 0.25, type: "patrol", speed: 1.65, phase: 0.3, span: 12, halfW: 22, halfH: 13 },
+          { frac: 0.34, type: "sweeper", speed: 2.75, phase: 1.7, halfW: 28, halfH: 12 },
+          { frac: 0.43, type: "sweeper", speed: 2.65, phase: 4.1, halfW: 26, halfH: 12 },
+          { frac: 0.51, type: "patrol", speed: 1.75, phase: 2.1, span: 14, halfW: 22, halfH: 13 },
+          { frac: 0.60, type: "sweeper", speed: 2.8, phase: 0.6, halfW: 28, halfH: 12 },
+          { frac: 0.68, type: "sweeper", speed: 2.8, phase: 3.7, halfW: 28, halfH: 12 },
+          { frac: 0.77, type: "patrol", speed: 1.6, phase: 1.1, span: 13, halfW: 22, halfH: 13 },
+          { frac: 0.86, type: "sweeper", speed: 2.7, phase: 2.5, halfW: 26, halfH: 12 },
+          { frac: 0.94, type: "sweeper", speed: 2.5, phase: 5.2, halfW: 26, halfH: 12 },
+        ];
+      } else {
+        // Level 2 original 7-blocker arrangement preserved unchanged
+        configs = [
+          { frac: 0.14, type: "sweeper", speed: 1.9, phase: 0.0, halfW: 26, halfH: 12 },
+          { frac: 0.27, type: "sweeper", speed: 2.3, phase: 1.4, halfW: 28, halfH: 12 },
+          { frac: 0.41, type: "patrol", speed: 1.25, phase: 0.5, span: 12, halfW: 22, halfH: 13 },
+          { frac: 0.54, type: "sweeper", speed: 2.5, phase: 2.2, halfW: 28, halfH: 12 },
+          { frac: 0.67, type: "sweeper", speed: 2.1, phase: 3.6, halfW: 26, halfH: 12 },
+          { frac: 0.79, type: "patrol", speed: 1.4, phase: 1.9, span: 14, halfW: 22, halfH: 13 },
+          { frac: 0.91, type: "sweeper", speed: 2.4, phase: 4.5, halfW: 28, halfH: 12 },
+        ];
+      }
 
       return configs.map((cfg, idx) => {
         const baseIdx = Math.floor(cfg.frac * n) % n;
@@ -2199,7 +2333,7 @@
       const h = this.height;
       if (w <= 0 || h <= 0) return;
 
-      ctx.fillStyle = "#04060e";
+      ctx.fillStyle = level.bgColor || "#04060e";
       ctx.fillRect(0, 0, w, h);
 
       let shakeX = 0;
@@ -2283,13 +2417,37 @@
         ctx.lineTo(endX, y);
       }
       ctx.stroke();
+
+      if (level.environment === "helix") {
+        // Cross-diagonal helix accent grid
+        ctx.strokeStyle = "rgba(0, 245, 255, 0.06)";
+        ctx.beginPath();
+        for (let x = startX - step * 4; x <= endX + step * 4; x += step * 2) {
+          ctx.moveTo(x, startY);
+          ctx.lineTo(x + (endY - startY) * 0.4, endY);
+        }
+        ctx.stroke();
+      } else if (level.environment === "reactor") {
+        // Concentric solar-plasma reactor core rings at arena center
+        const ringRadii = [180, 320, 480];
+        for (let i = 0; i < ringRadii.length; i += 1) {
+          ctx.strokeStyle =
+            i % 2 === 0
+              ? "rgba(255, 107, 53, 0.18)"
+              : "rgba(0, 245, 255, 0.14)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, ringRadii[i], 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
       ctx.restore();
     }
 
     drawTrack(ctx, level) {
       ctx.save();
 
-      ctx.fillStyle = "#0b1024";
+      ctx.fillStyle = level.roadColor || "#0b1024";
       if (this.track.roadPath) {
         ctx.fill(this.track.roadPath, "evenodd");
       }
@@ -3273,9 +3431,11 @@
       const formattedTime = this.formatTime(displayTime);
 
       if (state === GAME_STATES.LEVEL_COMPLETE) {
+        const nextLevel = LEVELS[level.index + 1];
         this.el.summaryLcStatus.textContent = `LEVEL ${level.code} OBJECTIVE ACHIEVED`;
-        this.el.summaryLcSubtitle.textContent =
-          "Drift training complete. Proceed to Level 2: Neon Challenge.";
+        this.el.summaryLcSubtitle.textContent = nextLevel
+          ? `${level.name} complete. Proceed to Level ${nextLevel.code}: ${nextLevel.name}.`
+          : `${level.name} complete.`;
         this.el.summaryLcScore.textContent = formattedScore;
         this.el.summaryLcTime.textContent = formattedTime;
         this.el.summaryLcCores.textContent = `${sim.energyCollected} / ${level.energyTarget}`;
@@ -4481,15 +4641,27 @@
     }
 
     handleObjectiveComplete(level) {
-      if (level.index === 0) {
-        this.sim.score += 400;
-        this.hud.updateTelemetry(this.sim, level);
+      if (level.index < LEVELS.length - 1) {
+        const timeBonus =
+          level.timerMode === "countdown" ? Math.round(this.sim.timeRemaining * 10) : 0;
+        this.sim.score += 400 + level.index * 150 + timeBonus;
+        this.hud.updateTelemetry(
+          this.sim,
+          level,
+          false,
+          this.getEffectiveLives(level)
+        );
         this.stateMachine.transition(GAME_STATES.LEVEL_COMPLETE);
       } else {
         const timeBonus = Math.round(this.sim.timeRemaining * 15);
         const livesBonus = Math.max(0, this.sim.lives) * 200;
-        this.sim.score += 600 + timeBonus + livesBonus;
-        this.hud.updateTelemetry(this.sim, level);
+        this.sim.score += 800 + timeBonus + livesBonus;
+        this.hud.updateTelemetry(
+          this.sim,
+          level,
+          false,
+          this.getEffectiveLives(level)
+        );
         this.stateMachine.transition(GAME_STATES.WIN);
       }
     }
