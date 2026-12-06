@@ -124,6 +124,14 @@ Accessible from the **Main Menu** (`Garage`), letting you customize vehicle appe
 - **4 Glow Effects**: `Pulse Halo` (default), `Chassis Underglow`, `Thruster Crown`, and `Orbital Circuit`.
 - **Fairness Guarantee**: All customization is strictly visual — vehicle hitbox (`radius = 17`), boundary clamping, and physics remain identical across all builds, with a one-click **Restore Default** button.
 
+### Alternative Game Modes
+Accessible from the **Main Menu** and **Pause Menu** (`Game Modes`), offering 4 distinct challenges alongside the untouched original **Campaign**:
+- **Campaign (Default)**: Original progressive campaign starting at Level 01 (`DRIFT TRAINING`) through Level 04 (`QUANTUM OVERDRIVE`).
+- **Time Trial**: Obstacle-free `3-Lap` sprint against a `75s` par clock (`WIN` on Lap 3, `GAME OVER` on par expiration).
+- **Survival**: Endure `45s` of escalating moving blockers with `3` lives (`WIN` upon outlasting the timer, `GAME OVER` at `0` lives).
+- **Endless Drift**: No blockers; chain consecutive drifts up to `4x` toward `3,500` Drift Points (`8` Hull Integrity; wall collisions reset the chain).
+- **Score Attack**: `60s` hazard blitz with `+250` Energy Cores to reach `4,000` points before time or lives expire.
+
 ## Levels & Objectives
 
 ### Level 01 — DRIFT TRAINING

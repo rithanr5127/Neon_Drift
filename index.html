@@ -27,12 +27,12 @@
         </div>
 
         <div class="hud-card" data-metric="objective" id="hud-card-objective">
-          <span class="hud-label">ENERGY GOAL</span>
+          <span class="hud-label" id="hud-objective-label">ENERGY GOAL</span>
           <span class="hud-value hud-value--cyan" id="hud-objective">0 / 6</span>
         </div>
 
         <div class="hud-card" data-metric="lives" id="hud-card-lives">
-          <span class="hud-label">LIVES</span>
+          <span class="hud-label" id="hud-lives-label">LIVES</span>
           <span class="hud-value hud-value--magenta" id="hud-lives">TRAINING</span>
         </div>
 
@@ -176,8 +176,9 @@
           </p>
 
           <div class="selected-circuit-pill">
-            <span class="pill-label">SELECTED CIRCUIT</span>
+            <span class="pill-label">SELECTED CIRCUIT &amp; MODE</span>
             <span class="pill-value" id="menu-selected-level">LVL 01 — DRIFT TRAINING</span>
+            <span class="pill-value pill-value--mode" id="menu-selected-mode">MODE: CAMPAIGN</span>
           </div>
 
           <div class="difficulty-selector" role="group" aria-label="Difficulty Selection">
@@ -199,6 +200,9 @@
               Driving Tutorial
             </button>
             <div class="action-row">
+              <button type="button" class="btn btn--secondary" id="btn-open-modes">
+                Game Modes
+              </button>
               <button type="button" class="btn btn--secondary" id="btn-open-levels">
                 Level Selection
               </button>
@@ -488,6 +492,32 @@
         </div>
       </section>
 
+      <!-- Game Mode Selection Overlay -->
+      <section class="overlay-screen" id="overlay-modes" aria-labelledby="modes-heading" hidden>
+        <div class="panel panel--wide panel--modes">
+          <div class="panel-header">
+            <div>
+              <span class="panel-eyebrow">SIMULATION PROTOCOLS // SELECT MODE</span>
+              <h2 class="panel-title" id="modes-heading">GAME MODES</h2>
+            </div>
+            <button type="button" class="btn btn--ghost btn--sm" id="btn-close-modes">
+              Back
+            </button>
+          </div>
+
+          <div class="mode-grid" id="mode-grid" role="list">
+            <!-- Populated dynamically from GAME_MODES in game.js -->
+          </div>
+
+          <div class="panel-actions panel-actions--between">
+            <span class="keybind-hint" id="mode-selected-summary">CAMPAIGN — Original progressive sector campaign.</span>
+            <button type="button" class="btn btn--primary" id="btn-launch-mode">
+              Launch Mode
+            </button>
+          </div>
+        </div>
+      </section>
+
       <!-- Vehicle Garage Overlay -->
       <section class="overlay-screen" id="overlay-garage" aria-labelledby="garage-heading" hidden>
         <div class="panel panel--wide panel--garage">
@@ -555,6 +585,7 @@
             <button type="button" class="btn btn--primary" id="btn-resume-game">Resume</button>
             <button type="button" class="btn btn--magenta-outline" id="btn-paused-restart">Restart</button>
             <button type="button" class="btn btn--magenta-outline" id="btn-paused-skip-tutorial" hidden>Skip Tutorial</button>
+            <button type="button" class="btn btn--secondary" id="btn-paused-modes">Game Modes</button>
             <button type="button" class="btn btn--secondary" id="btn-paused-levels">Level Selection</button>
             <button type="button" class="btn btn--secondary" id="btn-paused-records">Records</button>
             <button type="button" class="btn btn--secondary" id="btn-paused-trophies">Trophies</button>
@@ -614,7 +645,7 @@
       <!-- WIN Overlay -->
       <section class="overlay-screen" id="overlay-win" aria-labelledby="win-heading" hidden>
         <div class="panel panel--compact">
-          <span class="panel-eyebrow">ALL SECTORS CONQUERED</span>
+          <span class="panel-eyebrow" id="summary-win-eyebrow">ALL SECTORS CONQUERED</span>
           <h2 class="panel-title title-neon-magenta" id="win-heading">VICTORY</h2>
           <p class="panel-copy" id="summary-win-subtitle">All 4 Neon Drift sectors conquered!</p>
           <div class="record-banner-row" id="summary-win-records" hidden></div>
@@ -624,11 +655,11 @@
               <span class="summary-value" id="summary-win-score">000000</span>
             </div>
             <div class="summary-item">
-              <span class="summary-label">TIME LEFT</span>
+              <span class="summary-label" id="summary-win-time-label">TIME LEFT</span>
               <span class="summary-value" id="summary-win-time">00:00.00</span>
             </div>
             <div class="summary-item">
-              <span class="summary-label">ENERGY CORES</span>
+              <span class="summary-label" id="summary-win-obj-label">ENERGY CORES</span>
               <span class="summary-value" id="summary-win-cores">10 / 10</span>
             </div>
             <div class="summary-item">

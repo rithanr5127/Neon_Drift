@@ -14,6 +14,56 @@
   });
 
   /**
+   * Selectable game modes. Campaign preserves original progressive gameplay unchanged.
+   */
+  const GAME_MODES = Object.freeze({
+    campaign: {
+      id: "campaign",
+      label: "CAMPAIGN",
+      tag: "ORIGINAL CAMPAIGN",
+      rule: "4 Progressive Sectors • Energy Goals",
+      desc: "Original progressive NEON DRIFT campaign starting at Level 01.",
+    },
+    time_trial: {
+      id: "time_trial",
+      label: "TIME TRIAL",
+      tag: "3-LAP SPRINT",
+      rule: "3 Laps • 75s Par Clock • No Blockers",
+      desc: "Race cleanly for 3 laps against the par clock with obstacles disabled.",
+      targetLaps: 3,
+      parTime: 75,
+    },
+    survival: {
+      id: "survival",
+      label: "SURVIVAL",
+      tag: "HAZARD ENDURANCE",
+      rule: "Survive 45s • Ramping Blockers • 3 Lives",
+      desc: "Outlast escalating moving neon blockers until the survival timer hits zero.",
+      duration: 45,
+      lives: 3,
+    },
+    endless_drift: {
+      id: "endless_drift",
+      label: "ENDLESS DRIFT",
+      tag: "DRIFT CHAIN",
+      rule: "3,500 Drift Pts Goal • 1x–4x Chain",
+      desc: "Chain clean drifts up to 4x multiplier. Wall hits reset chain & cost 1 Hull.",
+      driftTarget: 3500,
+      lives: 8,
+    },
+    score_attack: {
+      id: "score_attack",
+      label: "SCORE ATTACK",
+      tag: "BLITZ TARGET",
+      rule: "4,000 Pts Goal • 60s Blitz • Blockers",
+      desc: "Hit 4,000 pts inside 60s via +250 Cores, drifts, and multipliers.",
+      scoreTarget: 4000,
+      duration: 60,
+      lives: 3,
+    },
+  });
+
+  /**
    * Complete four-level campaign progression definitions.
    * Level 1 and Level 2 preserve their original design unchanged.
    */
@@ -2681,6 +2731,39 @@
       });
     }
 
+    createSurvivalObstacles() {
+      if (this.level.hasObstacles) {
+        return this.createObstacles();
+      }
+      const n = this.points.length;
+      const configs = [
+        { frac: 0.18, type: "sweeper", speed: 1.9, phase: 0.0, halfW: 25, halfH: 12 },
+        { frac: 0.36, type: "sweeper", speed: 2.2, phase: 1.3, halfW: 26, halfH: 12 },
+        { frac: 0.54, type: "patrol", speed: 1.35, phase: 0.7, span: 10, halfW: 22, halfH: 12 },
+        { frac: 0.72, type: "sweeper", speed: 2.3, phase: 2.5, halfW: 26, halfH: 12 },
+        { frac: 0.88, type: "patrol", speed: 1.4, phase: 1.9, span: 10, halfW: 22, halfH: 12 },
+      ];
+      return configs.map((cfg, idx) => {
+        const baseIdx = Math.floor(cfg.frac * n) % n;
+        const pt = this.points[baseIdx];
+        return {
+          id: idx,
+          type: cfg.type,
+          baseIdx,
+          speed: cfg.speed,
+          phase: cfg.phase,
+          span: cfg.span || 0,
+          halfW: cfg.halfW,
+          halfH: cfg.halfH,
+          x: pt.x,
+          y: pt.y,
+          angle: Math.atan2(pt.ny, pt.nx),
+          trail: [],
+          trailHead: 0,
+        };
+      });
+    }
+
     updateObstacles(obstacles, time, speedMult = 1.0) {
       const n = this.points.length;
       const sweepAmplitude = this.roadHalfWidth - 36;
@@ -3175,11 +3258,16 @@
 
       if (this.isDrifting) {
         this.driftDuration += dt;
-        const ptsPerSec = 135 * (0.6 + this.driftIntensity * 0.8) * scoreMult;
+        const chainMult = sim && sim.gameMode === "endless_drift" ? sim.driftChain || 1 : 1;
+        const ptsPerSec =
+          135 * (0.6 + this.driftIntensity * 0.8) * scoreMult * chainMult;
         const gained = ptsPerSec * dt;
         this.driftScoreBuffer += gained;
         sim.score += gained;
         sim.levelScore += gained;
+        if (sim && sim.gameMode === "endless_drift") {
+          sim.driftScoreTotal = (sim.driftScoreTotal || 0) + gained;
+        }
       } else {
         if (this.driftDuration > 0.35 && this.driftScoreBuffer >= 12) {
           callbacks.onDriftFinished(Math.round(this.driftScoreBuffer), this.x, this.y);
@@ -3547,7 +3635,7 @@
       }
 
       if (sim.bannerTimer > 0 && state === GAME_STATES.PLAYING) {
-        this.drawLevelIntroBanner(ctx, w, h, level, sim.bannerTimer);
+        this.drawLevelIntroBanner(ctx, w, h, level, sim.bannerTimer, sim);
       }
       if (sim.weatherAlertTimer > 0 && state === GAME_STATES.PLAYING) {
         this.drawWeatherShiftBanner(ctx, w, h, sim);
@@ -4735,11 +4823,18 @@
       ctx.fillText(`SPD ${String(speedKmh).padStart(3, "0")} KM/H`, 16, 26);
 
       ctx.fillStyle = hiContrast ? "#00ffff" : "#c78bff";
-      ctx.fillText(
-        `CORES ${sim.energyCollected}/${level.energyTarget}`,
-        16,
-        46
-      );
+      const modeId = sim.gameMode || "campaign";
+      let line2 = `CORES ${sim.energyCollected}/${level.energyTarget}`;
+      if (modeId === "time_trial") {
+        line2 = `LAP ${Math.min(GAME_MODES.time_trial.targetLaps, sim.lapsCompleted + 1)}/${GAME_MODES.time_trial.targetLaps}`;
+      } else if (modeId === "survival") {
+        line2 = `SURVIVE ${sim.timeRemaining.toFixed(1)}S`;
+      } else if (modeId === "endless_drift") {
+        line2 = `DRIFT ${Math.round(sim.driftScoreTotal || 0)}/${GAME_MODES.endless_drift.driftTarget} (${sim.driftChain || 1}X)`;
+      } else if (modeId === "score_attack") {
+        line2 = `SCORE ${Math.round(sim.score)}/${GAME_MODES.score_attack.scoreTarget}`;
+      }
+      ctx.fillText(line2, 16, 46);
 
       let telemetryY = 66;
       if (car.isDrifting) {
@@ -4773,7 +4868,7 @@
       ctx.restore();
     }
 
-    drawLevelIntroBanner(ctx, w, h, level, bannerTimer) {
+    drawLevelIntroBanner(ctx, w, h, level, bannerTimer, sim = null) {
       const alpha = clamp(bannerTimer / 0.6, 0, 1);
       ctx.save();
       ctx.globalAlpha = alpha;
@@ -4788,16 +4883,26 @@
       ctx.fillRect(bx, by, boxW, boxH);
       ctx.strokeRect(bx, by, boxW, boxH);
 
+      const modeId = sim && sim.gameMode ? sim.gameMode : "campaign";
+      const modeCfg = GAME_MODES[modeId] || GAME_MODES.campaign;
+
       ctx.textAlign = "center";
       ctx.font = '700 14px "Cascadia Code", Consolas, monospace';
       ctx.fillStyle = level.accentPrimary;
-      ctx.fillText(`LEVEL ${level.code} // ${level.name}`, w * 0.5, by + 23);
+      const topTitle =
+        modeId === "campaign"
+          ? `LEVEL ${level.code} // ${level.name}`
+          : `${modeCfg.label} // ${level.name}`;
+      ctx.fillText(topTitle, w * 0.5, by + 23);
 
       ctx.font = '600 11px "Cascadia Code", Consolas, monospace';
       ctx.fillStyle = "#eef6ff";
-      const goalMsg = level.hasObstacles
+      let goalMsg = level.hasObstacles
         ? `COLLECT ${level.energyTarget} CORES BEFORE ${level.timeLimit}s // AVOID BLOCKERS`
         : `COLLECT ${level.energyTarget} CORES TO COMPLETE TRAINING`;
+      if (modeId !== "campaign") {
+        goalMsg = modeCfg.rule.toUpperCase();
+      }
       ctx.fillText(goalMsg, w * 0.5, by + 42);
       ctx.restore();
     }
@@ -5005,6 +5110,8 @@
       this.recordsOpen = false;
       this.trophiesOpen = false;
       this.garageOpen = false;
+      this.modesOpen = false;
+      this.pendingModeId = "campaign";
       this.scorePulseTimer = 0;
       this.boostPulseTimer = 0;
       this.livesPulseTimer = 0;
@@ -5037,7 +5144,9 @@
 
         level: document.getElementById("hud-level"),
         difficultyBadge: document.getElementById("hud-difficulty"),
+        objectiveLabel: document.getElementById("hud-objective-label"),
         objective: document.getElementById("hud-objective"),
+        livesLabel: document.getElementById("hud-lives-label"),
         lives: document.getElementById("hud-lives"),
         score: document.getElementById("hud-score"),
         timerLabel: document.getElementById("hud-timer-label"),
@@ -5062,8 +5171,11 @@
         cardGamepad: document.getElementById("hud-card-gamepad"),
 
         menuSelectedLevel: document.getElementById("menu-selected-level"),
+        menuSelectedMode: document.getElementById("menu-selected-mode"),
         menuDiffSummary: document.getElementById("menu-difficulty-summary"),
         levelGrid: document.getElementById("level-grid"),
+        modeGrid: document.getElementById("mode-grid"),
+        modeSelectedSummary: document.getElementById("mode-selected-summary"),
         diffButtons: [
           document.getElementById("diff-menu-easy"),
           document.getElementById("diff-menu-normal"),
@@ -5087,7 +5199,11 @@
         summaryLcRecords: document.getElementById("summary-lc-records"),
 
         summaryWinScore: document.getElementById("summary-win-score"),
+        summaryWinEyebrow: document.getElementById("summary-win-eyebrow"),
+        summaryWinSubtitle: document.getElementById("summary-win-subtitle"),
+        summaryWinTimeLabel: document.getElementById("summary-win-time-label"),
         summaryWinTime: document.getElementById("summary-win-time"),
+        summaryWinObjLabel: document.getElementById("summary-win-obj-label"),
         summaryWinCores: document.getElementById("summary-win-cores"),
         summaryWinLives: document.getElementById("summary-win-lives"),
         summaryWinRecords: document.getElementById("summary-win-records"),
@@ -5106,6 +5222,7 @@
           [GAME_STATES.GAME_OVER]: document.getElementById("overlay-game-over"),
         },
         overlayLevels: document.getElementById("overlay-levels"),
+        overlayModes: document.getElementById("overlay-modes"),
         overlaySettings: document.getElementById("overlay-settings"),
         overlayRecords: document.getElementById("overlay-records"),
         overlayTrophies: document.getElementById("overlay-trophies"),
@@ -5165,6 +5282,7 @@
       };
 
       this.renderLevelCards(0);
+      this.renderModeCards("campaign");
       this.renderGarageOptions();
       this.bindButtons();
     }
@@ -5197,6 +5315,7 @@
 
       bindClick("btn-start-game", () => this.handlers.onStart());
       bindClick("btn-open-tutorial", () => this.handlers.onStartTutorial());
+      bindClick("btn-open-modes", () => this.openModes());
       bindClick("btn-open-levels", () => this.openLevelSelect());
       bindClick("btn-open-records", () => this.openRecords());
       bindClick("btn-open-trophies", () => this.openTrophies());
@@ -5231,9 +5350,18 @@
         this.handlers.onLaunchLevel(this.pendingLevelIndex);
       });
 
+      bindClick("btn-close-modes", () => this.closeModes());
+      bindClick("btn-launch-mode", () => {
+        this.closeModes();
+        if (this.handlers.onLaunchMode) {
+          this.handlers.onLaunchMode(this.pendingModeId);
+        }
+      });
+
       bindClick("btn-resume-game", () => this.handlers.onResume());
       bindClick("btn-paused-restart", () => this.handlers.onRestart());
       bindClick("btn-paused-skip-tutorial", () => this.handlers.onSkipTutorial());
+      bindClick("btn-paused-modes", () => this.openModes());
       bindClick("btn-paused-levels", () => this.openLevelSelect());
       bindClick("btn-paused-records", () => this.openRecords());
       bindClick("btn-paused-trophies", () => this.openTrophies());
@@ -5762,6 +5890,66 @@
       this.setOverlayVisibility(this.el.overlayLevels, false);
     }
 
+    renderModeCards(selectedModeId = "campaign") {
+      if (!this.el.modeGrid) return;
+      this.el.modeGrid.innerHTML = "";
+      for (const mode of Object.values(GAME_MODES)) {
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = `mode-card${mode.id === selectedModeId ? " is-selected" : ""}`;
+        card.setAttribute("role", "listitem");
+        card.dataset.modeId = mode.id;
+        card.innerHTML = `
+          <div class="level-card-top">
+            <span class="mode-tag">${mode.tag}</span>
+            <span class="mode-rule">${mode.rule}</span>
+          </div>
+          <div class="level-name">${mode.label}</div>
+          <div class="level-desc">${mode.desc}</div>
+        `;
+        card.addEventListener("click", (e) => {
+          e.currentTarget.blur();
+          if (this.handlers.onMenuClick) this.handlers.onMenuClick();
+          this.highlightModeCard(mode.id);
+          if (this.handlers.onSelectMode) {
+            this.handlers.onSelectMode(mode.id);
+          }
+        });
+        this.el.modeGrid.appendChild(card);
+      }
+      this.highlightModeCard(selectedModeId);
+    }
+
+    highlightModeCard(modeId) {
+      const mode = GAME_MODES[modeId] || GAME_MODES.campaign;
+      this.pendingModeId = mode.id;
+      if (this.el.modeGrid && this.el.modeGrid.children) {
+        for (let i = 0; i < this.el.modeGrid.children.length; i += 1) {
+          const card = this.el.modeGrid.children[i];
+          if (card && card.dataset) {
+            card.classList.toggle("is-selected", card.dataset.modeId === mode.id);
+          }
+        }
+      }
+      if (this.el.modeSelectedSummary) {
+        this.el.modeSelectedSummary.textContent = `${mode.label} — ${mode.rule}`;
+      }
+      if (this.el.menuSelectedMode) {
+        this.el.menuSelectedMode.textContent = `MODE: ${mode.label}`;
+      }
+    }
+
+    openModes(activeModeId = this.pendingModeId) {
+      this.highlightModeCard(activeModeId);
+      this.modesOpen = true;
+      this.setOverlayVisibility(this.el.overlayModes, true);
+    }
+
+    closeModes() {
+      this.modesOpen = false;
+      this.setOverlayVisibility(this.el.overlayModes, false);
+    }
+
     setOverlayVisibility(element, visible) {
       if (!element) return;
       if (visible) {
@@ -5871,6 +6059,7 @@
 
       if (state === GAME_STATES.PLAYING) {
         this.closeLevelSelect();
+        this.closeModes();
         this.closeSettings();
         this.closeRecords();
         this.closeTrophies();
@@ -5885,10 +6074,40 @@
         this.el.touchControls.hidden = !isPlaying;
       }
 
+      const modeId = sim.gameMode || "campaign";
       const formattedScore = this.formatScore(sim.score);
-      const displayTime =
-        level.timerMode === "countdown" ? sim.timeRemaining : sim.elapsedTime;
+      const isCountdown =
+        modeId === "campaign"
+          ? level.timerMode === "countdown"
+          : modeId !== "endless_drift";
+      const displayTime = isCountdown ? sim.timeRemaining : sim.elapsedTime;
       const formattedTime = this.formatTime(displayTime);
+
+      if (this.el.timerLabel) {
+        this.el.timerLabel.textContent = isCountdown ? "COUNTDOWN" : "TIME ELAPSED";
+        if (modeId === "campaign" && !isCountdown) {
+          this.el.timerLabel.textContent = "TRAINING TIME";
+        } else if (modeId === "survival") {
+          this.el.timerLabel.textContent = "SURVIVE CLOCK";
+        }
+      }
+
+      if (this.el.objectiveLabel) {
+        this.el.objectiveLabel.textContent =
+          modeId === "time_trial"
+            ? "LAPS"
+            : modeId === "survival"
+              ? "HAZARD WAVE"
+              : modeId === "endless_drift"
+                ? "DRIFT GOAL"
+                : modeId === "score_attack"
+                  ? "SCORE GOAL"
+                  : "ENERGY GOAL";
+      }
+      if (this.el.livesLabel) {
+        this.el.livesLabel.textContent =
+          modeId === "endless_drift" ? "HULL" : "LIVES";
+      }
 
       if (state === GAME_STATES.LEVEL_COMPLETE) {
         const nextLevel = LEVELS[level.index + 1];
@@ -5901,9 +6120,40 @@
         this.el.summaryLcCores.textContent = `${sim.energyCollected} / ${level.energyTarget}`;
         this.renderRecordBadges(this.el.summaryLcRecords, sim.newRecordBadges);
       } else if (state === GAME_STATES.WIN) {
+        const modeCfg = GAME_MODES[modeId] || GAME_MODES.campaign;
+        if (this.el.summaryWinEyebrow) {
+          this.el.summaryWinEyebrow.textContent =
+            modeId === "campaign" ? "ALL SECTORS CONQUERED" : `${modeCfg.label} COMPLETE`;
+        }
+        if (this.el.summaryWinSubtitle) {
+          this.el.summaryWinSubtitle.textContent =
+            modeId === "campaign"
+              ? "All 4 Neon Drift sectors conquered!"
+              : `${modeCfg.label} objective completed on ${level.name}!`;
+        }
+        if (this.el.summaryWinObjLabel) {
+          this.el.summaryWinObjLabel.textContent =
+            modeId === "time_trial"
+              ? "LAPS COMPLETED"
+              : modeId === "endless_drift"
+                ? "DRIFT SCORE"
+                : modeId === "score_attack"
+                  ? "TARGET SCORE"
+                  : "ENERGY CORES";
+        }
+        if (this.el.summaryWinTimeLabel) {
+          this.el.summaryWinTimeLabel.textContent = isCountdown ? "TIME LEFT" : "ELAPSED TIME";
+        }
         this.el.summaryWinScore.textContent = formattedScore;
         this.el.summaryWinTime.textContent = formattedTime;
-        this.el.summaryWinCores.textContent = `${sim.energyCollected} / ${level.energyTarget}`;
+        this.el.summaryWinCores.textContent =
+          modeId === "time_trial"
+            ? `${sim.lapsCompleted} / ${GAME_MODES.time_trial.targetLaps}`
+            : modeId === "endless_drift"
+              ? `${Math.round(sim.driftScoreTotal || 0)} / ${GAME_MODES.endless_drift.driftTarget}`
+              : modeId === "score_attack"
+                ? `${Math.round(sim.score)} / ${GAME_MODES.score_attack.scoreTarget}`
+                : `${sim.energyCollected} / ${level.energyTarget}`;
         this.el.summaryWinLives.textContent = Number.isFinite(maxLives)
           ? `${sim.lives} / ${maxLives}`
           : "TRAINING";
@@ -5938,9 +6188,19 @@
 
     updateTelemetry(sim, level, tutorialActive = false, maxLives = level.lives) {
       const cache = this._lastTelemetry;
-      const objStr = tutorialActive
-        ? `STEP ${sim.tutorialStep || 1}/6`
-        : `${sim.energyCollected} / ${level.energyTarget}`;
+      const modeId = sim.gameMode || "campaign";
+      let objStr = `${sim.energyCollected} / ${level.energyTarget}`;
+      if (tutorialActive) {
+        objStr = `STEP ${sim.tutorialStep || 1}/6`;
+      } else if (modeId === "time_trial") {
+        objStr = `${Math.min(GAME_MODES.time_trial.targetLaps, sim.lapsCompleted)} / ${GAME_MODES.time_trial.targetLaps} LAPS`;
+      } else if (modeId === "survival") {
+        objStr = `${Math.ceil(sim.timeRemaining)}S LEFT`;
+      } else if (modeId === "endless_drift") {
+        objStr = `${Math.round(sim.driftScoreTotal || 0)} / ${GAME_MODES.endless_drift.driftTarget}`;
+      } else if (modeId === "score_attack") {
+        objStr = `${Math.round(sim.score)} / ${GAME_MODES.score_attack.scoreTarget}`;
+      }
       if (cache.objective !== objStr) {
         cache.objective = objStr;
         this.el.objective.textContent = objStr;
@@ -5954,7 +6214,9 @@
 
       const livesStr = Number.isFinite(maxLives)
         ? `${Math.max(0, sim.lives)} / ${maxLives}`
-        : "TRAINING";
+        : modeId === "time_trial"
+          ? "SPRINT"
+          : "TRAINING";
       if (cache.lives !== livesStr) {
         cache.lives = livesStr;
         this.el.lives.textContent = livesStr;
@@ -5966,15 +6228,18 @@
         this.el.lives.classList.toggle("hud-value--danger", lowLives);
       }
 
-      const displayTime =
-        level.timerMode === "countdown" ? sim.timeRemaining : sim.elapsedTime;
+      const isCountdown =
+        modeId === "campaign"
+          ? level.timerMode === "countdown"
+          : modeId !== "endless_drift";
+      const displayTime = isCountdown ? sim.timeRemaining : sim.elapsedTime;
       const timerStr = this.formatTime(displayTime);
       if (cache.timer !== timerStr) {
         cache.timer = timerStr;
         this.el.timer.textContent = timerStr;
       }
 
-      const lowTime = level.timerMode === "countdown" && sim.timeRemaining <= 15;
+      const lowTime = isCountdown && sim.timeRemaining <= 15;
       if (cache.lowTime !== lowTime) {
         cache.lowTime = lowTime;
         this.el.timer.classList.toggle("hud-value--danger", lowTime);
@@ -6088,6 +6353,7 @@
     constructor() {
       this.stateMachine = new GameStateMachine(GAME_STATES.MENU);
       this.currentLevelIndex = 0;
+      this.gameMode = "campaign";
 
       this.tracks = LEVELS.map((lvl) => new NeonTrack(lvl));
       this.car = new NeonCar(this.getActiveTrack());
@@ -6106,6 +6372,12 @@
         newRecordBadges: [],
         runCollisions: 0,
         driftCollided: false,
+        gameMode: "campaign",
+        lapsCompleted: 0,
+        lapHalfReached: false,
+        driftScoreTotal: 0,
+        driftChain: 1,
+        driftChainTimer: 0,
         elapsedTime: 0,
         timeRemaining: 0,
         boostEnergy: 50,
@@ -6176,6 +6448,22 @@
           if (!this.tutorial.active) {
             this.sim.runCollisions += 1;
             this.sim.driftCollided = true;
+            if (this.gameMode === "endless_drift") {
+              this.sim.driftChain = 1;
+              this.sim.driftChainTimer = 0;
+              this.sim.lives -= 1;
+              this.hud.triggerLivesPulse();
+              if (this.sim.lives <= 0) {
+                this.sim.gameOverReason = "DRIFT CHASSIS WRECKED";
+                this.hud.updateTelemetry(
+                  this.sim,
+                  this.getCurrentLevel(),
+                  false,
+                  this.getEffectiveLives(this.getCurrentLevel())
+                );
+                this.stateMachine.transition(GAME_STATES.GAME_OVER);
+              }
+            }
           }
           if (this.settings.data.screenShake && !this.settings.data.reducedMotion) {
             this.sim.screenShake = Math.max(this.sim.screenShake, 0.14);
@@ -6201,21 +6489,27 @@
           const cleanDrift = !this.sim.driftCollided && this.car.wallFlash <= 0;
           this.sim.driftCollided = false;
           if (!this.tutorial.active) {
-            this.achievementManager.recordDriftCombo(pts, cleanDrift);
-            this.sim.sessionBestDrift = Math.max(this.sim.sessionBestDrift, pts);
-            const driftEval = this.recordsManager.evaluateDrift(
-              this.currentLevelIndex,
-              pts
-            );
-            if (driftEval.isNewGlobalDrift || driftEval.isNewLevelDrift) {
-              this.sim.newDriftRecordThisRun = true;
-              this.spawnPopup(
-                dx,
-                dy,
-                `NEW DRIFT RECORD! +${pts}`,
-                "255, 214, 10"
+            if (this.gameMode === "endless_drift" && cleanDrift && pts >= 20) {
+              this.sim.driftChain = Math.min(4, this.sim.driftChain + 1);
+              this.sim.driftChainTimer = 4.5;
+            }
+            if (this.gameMode === "campaign") {
+              this.achievementManager.recordDriftCombo(pts, cleanDrift);
+              this.sim.sessionBestDrift = Math.max(this.sim.sessionBestDrift, pts);
+              const driftEval = this.recordsManager.evaluateDrift(
+                this.currentLevelIndex,
+                pts
               );
-              return;
+              if (driftEval.isNewGlobalDrift || driftEval.isNewLevelDrift) {
+                this.sim.newDriftRecordThisRun = true;
+                this.spawnPopup(
+                  dx,
+                  dy,
+                  `NEW DRIFT RECORD! +${pts}`,
+                  "255, 214, 10"
+                );
+                return;
+              }
             }
           }
           this.spawnPopup(dx, dy, `DRIFT +${pts}`, "255, 102, 223");
@@ -6240,6 +6534,8 @@
         onSkipTutorial: () => this.skipTutorial(),
         onLaunchLevel: (idx) => this.launchSelectedLevel(idx),
         onPreviewLevelInMenu: (idx) => this.previewLevelInMenu(idx),
+        onSelectMode: (modeId) => this.selectGameMode(modeId),
+        onLaunchMode: (modeId) => this.launchGameMode(modeId),
         onRestart: () => this.restart(),
         onRestartFromLevelOne: () => this.restartFromLevelOne(),
         onTogglePause: () => this.togglePause(),
@@ -6358,6 +6654,10 @@
       };
 
       this.input.onCloseModal = () => {
+        if (this.hud.modesOpen) {
+          this.hud.closeModes();
+          return true;
+        }
         if (this.hud.garageOpen) {
           this.hud.closeGarage();
           return true;
@@ -6441,15 +6741,82 @@
     }
 
     getEffectiveTimeLimit(level) {
-      if (level.timerMode !== "countdown") return 0;
+      const mode = this.gameMode || "campaign";
       const diff = this.getDifficultyProfile();
+      if (mode === "time_trial") {
+        return Math.max(30, GAME_MODES.time_trial.parTime + diff.timeBonusSec);
+      }
+      if (mode === "survival") {
+        // Longer endurance is slightly harder on Hard
+        return clamp(
+          GAME_MODES.survival.duration - Math.round(diff.timeBonusSec * 0.5),
+          25,
+          65
+        );
+      }
+      if (mode === "score_attack") {
+        return Math.max(30, GAME_MODES.score_attack.duration + Math.round(diff.timeBonusSec * 0.75));
+      }
+      if (mode === "endless_drift") {
+        return 0;
+      }
+      if (level.timerMode !== "countdown") return 0;
       return Math.max(20, level.timeLimit + diff.timeBonusSec);
     }
 
     getEffectiveLives(level) {
-      if (!Number.isFinite(level.lives)) return Infinity;
+      const mode = this.gameMode || "campaign";
       const diff = this.getDifficultyProfile();
+      if (mode === "time_trial") return Infinity;
+      if (mode === "survival" || mode === "score_attack") {
+        return Math.max(1, 3 + diff.livesOffset);
+      }
+      if (mode === "endless_drift") {
+        return Math.max(3, GAME_MODES.endless_drift.lives + diff.livesOffset);
+      }
+      if (!Number.isFinite(level.lives)) return Infinity;
       return Math.max(1, level.lives + diff.livesOffset);
+    }
+
+    hasActiveObstacles(level) {
+      if (this.tutorial.active && this.sim.obstacles.length > 0) return true;
+      const mode = this.gameMode || "campaign";
+      if (mode === "time_trial" || mode === "endless_drift") return false;
+      if (mode === "survival" || mode === "score_attack") return true;
+      return Boolean(level.hasObstacles);
+    }
+
+    selectGameMode(modeId) {
+      if (!(modeId in GAME_MODES)) return;
+      this.gameMode = modeId;
+      this.hud.highlightModeCard(modeId);
+      if (this.stateMachine.is(GAME_STATES.MENU)) {
+        this.configureLevelSession(this.currentLevelIndex, true);
+      }
+    }
+
+    launchGameMode(modeId) {
+      if (!(modeId in GAME_MODES)) return;
+      this.gameMode = modeId;
+      this.hud.highlightModeCard(modeId);
+      this.tutorial.active = false;
+      const targetIdx =
+        modeId === "campaign" && this.stateMachine.is(GAME_STATES.WIN)
+          ? 0
+          : this.currentLevelIndex;
+      this.configureLevelSession(targetIdx, true);
+      this.hud.closeModes();
+      if (!this.stateMachine.is(GAME_STATES.PLAYING)) {
+        this.stateMachine.transition(GAME_STATES.PLAYING);
+      } else {
+        this.hud.syncState(
+          GAME_STATES.PLAYING,
+          this.sim,
+          this.getCurrentLevel(),
+          false,
+          this.getEffectiveLives(this.getCurrentLevel())
+        );
+      }
     }
 
     setDifficulty(diffId) {
@@ -6514,6 +6881,12 @@
       this.sim.newRecordBadges = [];
       this.sim.runCollisions = 0;
       this.sim.driftCollided = false;
+      this.sim.gameMode = this.tutorial.active ? "campaign" : this.gameMode || "campaign";
+      this.sim.lapsCompleted = 0;
+      this.sim.lapHalfReached = false;
+      this.sim.driftScoreTotal = 0;
+      this.sim.driftChain = 1;
+      this.sim.driftChainTimer = 0;
       this.sim.elapsedTime = 0;
       this.sim.timeRemaining = this.getEffectiveTimeLimit(level);
       this.sim.boostEnergy = 50;
@@ -6558,8 +6931,13 @@
         this.sim.ghostPose.active = false;
         this.sim.ghostPose.finished = false;
       }
-      this.sim.obstacles = track.createObstacles();
-      if (level.hasObstacles) {
+      const useObstacles =
+        !this.tutorial.active &&
+        (this.sim.gameMode === "survival" ||
+          this.sim.gameMode === "score_attack" ||
+          (this.sim.gameMode === "campaign" && level.hasObstacles));
+      this.sim.obstacles = useObstacles ? track.createSurvivalObstacles() : [];
+      if (this.sim.obstacles.length > 0) {
         track.updateObstacles(
           this.sim.obstacles,
           this.sim.visualTime,
@@ -6815,8 +7193,11 @@
 
     restartFromLevelOne() {
       this.tutorial.active = false;
+      this.gameMode = "campaign";
+      this.hud.highlightModeCard("campaign");
       this.configureLevelSession(0, true);
       this.hud.closeLevelSelect();
+      this.hud.closeModes();
       if (!this.stateMachine.is(GAME_STATES.PLAYING)) {
         this.stateMachine.transition(GAME_STATES.PLAYING);
       } else {
@@ -7112,10 +7493,23 @@
       this.sim.elapsedTime += dt;
       this.sim.bannerTimer = Math.max(0, this.sim.bannerTimer - dt);
 
-      if (level.timerMode === "countdown") {
+      const isCountdown =
+        this.sim.gameMode === "campaign"
+          ? level.timerMode === "countdown"
+          : this.sim.gameMode !== "endless_drift";
+      if (isCountdown) {
         this.sim.timeRemaining = Math.max(0, this.sim.timeRemaining - dt);
         if (this.sim.timeRemaining <= 0) {
-          this.sim.gameOverReason = "COUNTDOWN EXPIRED";
+          if (this.sim.gameMode === "survival" && this.sim.lives > 0) {
+            this.sim.score += Math.max(0, this.sim.lives) * 200;
+            this.hud.updateTelemetry(this.sim, level, false, maxLives);
+            this.stateMachine.transition(GAME_STATES.WIN);
+            return;
+          }
+          this.sim.gameOverReason =
+            this.sim.gameMode === "time_trial"
+              ? "PAR TIME EXPIRED"
+              : "COUNTDOWN EXPIRED";
           this.hud.updateTelemetry(this.sim, level, this.tutorial.active, maxLives);
           this.stateMachine.transition(GAME_STATES.GAME_OVER);
           return;
@@ -7131,8 +7525,14 @@
         this.sim.weatherProfile
       );
 
-      if (level.hasObstacles || (this.tutorial.active && this.sim.obstacles.length > 0)) {
-        const obsSpeed = this.tutorial.active ? 1.0 : diff.obstacleSpeedMult;
+      if (this.hasActiveObstacles(level)) {
+        const survivalRamp =
+          this.sim.gameMode === "survival"
+            ? 1 + clamp(this.sim.elapsedTime / 45, 0, 0.55)
+            : 1.0;
+        const obsSpeed = this.tutorial.active
+          ? 1.0
+          : diff.obstacleSpeedMult * survivalRamp;
         track.updateObstacles(this.sim.obstacles, this.sim.visualTime, obsSpeed);
         if (this.resolveObstacleCollisions(level, maxLives)) {
           return;
@@ -7143,11 +7543,16 @@
       this.updateDriftTrails();
       this.updateBoostParticles();
       if (!this.tutorial.active) {
-        if (this.car.isBoosting) {
+        if (this.car.isBoosting && this.sim.gameMode === "campaign") {
           this.achievementManager.recordBoostTime(dt);
         }
         this.updatePowerUps(dt, diff);
-        this.updateGhostSystem(dt);
+        if (this.sim.gameMode === "campaign") {
+          this.updateGhostSystem(dt);
+        }
+        if (this.updateModeObjectives(dt, level, maxLives)) {
+          return;
+        }
       }
       this.updateCollectibles(dt, level, diff);
       if (this.stateMachine.is(GAME_STATES.PLAYING)) {
@@ -7441,11 +7846,67 @@
       }
     }
 
+    updateModeObjectives(dt, level, maxLives) {
+      const modeId = this.sim.gameMode;
+      if (modeId === "campaign") return false;
+
+      if (modeId === "time_trial") {
+        const p = this.car.progress;
+        const prev = this.car.prevProgress;
+        if (p >= 0.35 && p <= 0.65) {
+          this.sim.lapHalfReached = true;
+        }
+        if (this.sim.lapHalfReached && prev > 0.72 && p < 0.22) {
+          this.sim.lapHalfReached = false;
+          this.sim.lapsCompleted += 1;
+          this.sim.score += 350;
+          this.audio.playCorePickup();
+          this.spawnRing(this.car.x, this.car.y, "0, 245, 255", 72);
+          this.spawnPopup(
+            this.car.x,
+            this.car.y,
+            `LAP ${this.sim.lapsCompleted}/${GAME_MODES.time_trial.targetLaps}`,
+            "0, 245, 255"
+          );
+          if (this.sim.lapsCompleted >= GAME_MODES.time_trial.targetLaps) {
+            this.sim.score += Math.round(this.sim.timeRemaining * 40) + 1000;
+            this.hud.updateTelemetry(this.sim, level, false, maxLives);
+            this.stateMachine.transition(GAME_STATES.WIN);
+            return true;
+          }
+        }
+      } else if (modeId === "survival") {
+        this.sim.score += 45 * dt;
+      } else if (modeId === "endless_drift") {
+        if (this.sim.driftChainTimer > 0) {
+          this.sim.driftChainTimer -= dt;
+          if (this.sim.driftChainTimer <= 0) {
+            this.sim.driftChain = 1;
+          }
+        }
+        if (this.sim.driftScoreTotal >= GAME_MODES.endless_drift.driftTarget) {
+          this.sim.score += 500;
+          this.hud.updateTelemetry(this.sim, level, false, maxLives);
+          this.stateMachine.transition(GAME_STATES.WIN);
+          return true;
+        }
+      } else if (modeId === "score_attack") {
+        if (this.sim.score >= GAME_MODES.score_attack.scoreTarget) {
+          this.sim.score += Math.round(this.sim.timeRemaining * 25);
+          this.hud.updateTelemetry(this.sim, level, false, maxLives);
+          this.stateMachine.transition(GAME_STATES.WIN);
+          return true;
+        }
+      }
+      return false;
+    }
+
     updateCollectibles(dt, level, diff = DIFFICULTY_PROFILES.normal) {
       const hitRadius = this.car.radius + diff.pickupMargin;
       const hasMultiplier =
         this.sim.activePowerUp && this.sim.activePowerUp.id === "multiplier";
-      const coreScore = hasMultiplier ? 300 : 150;
+      const baseCoreScore = this.sim.gameMode === "score_attack" ? 250 : 150;
+      const coreScore = hasMultiplier ? baseCoreScore * 2 : baseCoreScore;
 
       for (let i = 0; i < this.sim.collectibles.length; i += 1) {
         const orb = this.sim.collectibles[i];
@@ -7473,7 +7934,7 @@
           this.sim.energyCollected += 1;
           this.sim.score += coreScore;
           this.sim.levelScore += coreScore;
-          if (!this.tutorial.active) {
+          if (!this.tutorial.active && this.sim.gameMode === "campaign") {
             this.achievementManager.recordCoreCollected();
           }
           if (this.tutorial.active && this.tutorial.stepIndex === 4) {
@@ -7509,8 +7970,27 @@
             );
           }
 
-          if (!this.tutorial.active && this.sim.energyCollected >= level.energyTarget) {
+          if (
+            !this.tutorial.active &&
+            this.sim.gameMode === "campaign" &&
+            this.sim.energyCollected >= level.energyTarget
+          ) {
             this.handleObjectiveComplete(level);
+            return;
+          }
+          if (
+            !this.tutorial.active &&
+            this.sim.gameMode === "score_attack" &&
+            this.sim.score >= GAME_MODES.score_attack.scoreTarget
+          ) {
+            this.sim.score += Math.round(this.sim.timeRemaining * 25);
+            this.hud.updateTelemetry(
+              this.sim,
+              level,
+              false,
+              this.getEffectiveLives(level)
+            );
+            this.stateMachine.transition(GAME_STATES.WIN);
             return;
           }
         }

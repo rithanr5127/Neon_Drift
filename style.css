@@ -1964,3 +1964,67 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* Game Mode Selection Overlay */
+.pill-value--mode {
+  margin-left: 0.55rem;
+  color: var(--neon-magenta);
+  font-size: 0.78rem;
+}
+
+.panel--modes {
+  max-height: calc(100dvh - 7.5rem);
+  overflow-y: auto;
+}
+
+.mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+}
+
+.mode-card {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  gap: 0.32rem;
+  padding: 0.9rem 1rem;
+  background: var(--bg-card);
+  border: 1px solid rgba(0, 136, 255, 0.28);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: transform 140ms ease, border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+
+.mode-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--neon-cyan);
+  box-shadow: 0 0 16px rgba(0, 245, 255, 0.22);
+}
+
+.mode-card.is-selected {
+  border-color: var(--neon-magenta);
+  background: rgba(157, 78, 221, 0.18);
+  box-shadow: 0 0 20px rgba(255, 0, 204, 0.32);
+}
+
+.mode-tag {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--neon-cyan);
+}
+
+.mode-rule {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--neon-magenta);
+}
+
+@media (max-width: 720px) {
+  .mode-grid {
+    grid-template-columns: 1fr;
+  }
+}
