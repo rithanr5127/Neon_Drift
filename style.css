@@ -1680,3 +1680,181 @@ body {
     font-size: 0.78rem;
   }
 }
+
+/* Achievement Toast Notification & Trophy Cabinet */
+.achievement-toast {
+  position: absolute;
+  top: 1.25rem;
+  right: 1.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  max-width: min(360px, calc(100% - 2rem));
+  padding: 0.75rem 1rem;
+  background: rgba(10, 14, 30, 0.94);
+  border: 1.5px solid #ffd60a;
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.7), 0 0 22px rgba(255, 214, 10, 0.35);
+  backdrop-filter: blur(10px);
+  z-index: 32;
+  pointer-events: none;
+}
+
+.achievement-toast[hidden] {
+  display: none !important;
+}
+
+.toast-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 1.25rem;
+  background: rgba(255, 214, 10, 0.16);
+  border: 1px solid rgba(255, 214, 10, 0.65);
+  color: #ffd60a;
+  flex-shrink: 0;
+}
+
+.toast-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.toast-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #ffd60a;
+}
+
+.toast-title {
+  font-size: 0.9rem;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+}
+
+.toast-desc {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.panel--trophies {
+  max-height: calc(100dvh - 7.5rem);
+  overflow-y: auto;
+}
+
+.trophy-summary-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0.65rem 0.9rem;
+  margin-bottom: 1rem;
+  background: var(--bg-card);
+  border: 1px solid rgba(255, 214, 10, 0.28);
+  border-radius: var(--radius-sm);
+}
+
+.trophy-progress-track {
+  flex: 1;
+}
+
+.trophy-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #ffaa00, #ffd60a);
+  transition: width 220ms ease;
+}
+
+.trophy-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.trophy-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.8rem 0.9rem;
+  background: rgba(8, 12, 26, 0.78);
+  border: 1px solid rgba(142, 164, 200, 0.2);
+  border-radius: var(--radius-md);
+  opacity: 0.62;
+}
+
+.trophy-card.is-unlocked {
+  opacity: 1;
+  border-color: rgba(255, 214, 10, 0.62);
+  background: rgba(255, 214, 10, 0.08);
+  box-shadow: 0 0 16px rgba(255, 214, 10, 0.18);
+}
+
+.trophy-glyph {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.trophy-card.is-unlocked .trophy-glyph {
+  background: rgba(255, 214, 10, 0.18);
+  border-color: #ffd60a;
+  color: #ffd60a;
+}
+
+.trophy-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  min-width: 0;
+  flex: 1;
+}
+
+.trophy-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.trophy-title {
+  font-size: 0.86rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--text-primary);
+}
+
+.trophy-tier {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  color: var(--text-muted);
+}
+
+.trophy-card.is-unlocked .trophy-tier {
+  color: #ffd60a;
+}
+
+.trophy-desc {
+  font-size: 0.77rem;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 720px) {
+  .trophy-grid {
+    grid-template-columns: 1fr;
+  }
+}

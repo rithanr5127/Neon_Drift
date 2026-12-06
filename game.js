@@ -903,6 +903,243 @@
   }
 
   /**
+   * Achievement catalog for Phase 13 Trophy Collection.
+   */
+  const ACHIEVEMENTS = Object.freeze([
+    {
+      id: "first_victory",
+      title: "FIRST VICTORY",
+      desc: "Complete your first Neon Drift sector.",
+      tier: "BRONZE",
+      glyph: "★",
+    },
+    {
+      id: "perfect_drift",
+      title: "PERFECT DRIFT",
+      desc: "Land a clean 250+ point drift combo without wall impacts.",
+      tier: "SILVER",
+      glyph: "⚡",
+    },
+    {
+      id: "collector",
+      title: "CORE COLLECTOR",
+      desc: "Collect 25 Energy Cores across real races.",
+      tier: "SILVER",
+      glyph: "◆",
+    },
+    {
+      id: "no_collision",
+      title: "UNTOUCHABLE",
+      desc: "Clear a challenge sector (Level 02–04) with 0 collisions.",
+      tier: "GOLD",
+      glyph: "🛡",
+    },
+    {
+      id: "boost_master",
+      title: "BOOST MASTER",
+      desc: "Use Nitro Boost for 10.0s cumulative in real races.",
+      tier: "SILVER",
+      glyph: "🔥",
+    },
+    {
+      id: "sector_1_clear",
+      title: "TRAINING GRADUATE",
+      desc: "Complete Level 01: Drift Training.",
+      tier: "BRONZE",
+      glyph: "01",
+    },
+    {
+      id: "sector_2_clear",
+      title: "NEON CHALLENGER",
+      desc: "Complete Level 02: Neon Challenge.",
+      tier: "BRONZE",
+      glyph: "02",
+    },
+    {
+      id: "sector_3_clear",
+      title: "HELIX STRIKER",
+      desc: "Complete Level 03: Magenta Helix.",
+      tier: "SILVER",
+      glyph: "03",
+    },
+    {
+      id: "sector_4_clear",
+      title: "QUANTUM VICTOR",
+      desc: "Complete Level 04: Quantum Overdrive.",
+      tier: "GOLD",
+      glyph: "04",
+    },
+    {
+      id: "all_levels_complete",
+      title: "NEON GRANDMASTER",
+      desc: "Complete all 4 Neon Drift campaign levels.",
+      tier: "PLATINUM",
+      glyph: "🏆",
+    },
+  ]);
+
+  /**
+   * Tracks, validates, and persists unlocked achievements and cumulative gameplay
+   * milestones in localStorage without allowing false triggers.
+   */
+  class AchievementManager {
+    constructor() {
+      this.storageKey = "neonDriftAchievements";
+      this.unlocked = {};
+      this.stats = {
+        totalCoresCollected: 0,
+        totalBoostSeconds: 0,
+        clearedLevels: {},
+      };
+      this.listeners = new Set();
+      this.load();
+    }
+
+    load() {
+      try {
+        if (typeof localStorage === "undefined") return;
+        const raw = localStorage.getItem(this.storageKey);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object") return;
+        if (parsed.unlocked && typeof parsed.unlocked === "object") {
+          for (const item of ACHIEVEMENTS) {
+            if (typeof parsed.unlocked[item.id] === "number") {
+              this.unlocked[item.id] = parsed.unlocked[item.id];
+            }
+          }
+        }
+        if (parsed.stats && typeof parsed.stats === "object") {
+          if (typeof parsed.stats.totalCoresCollected === "number") {
+            this.stats.totalCoresCollected = Math.max(
+              0,
+              Math.floor(parsed.stats.totalCoresCollected)
+            );
+          }
+          if (typeof parsed.stats.totalBoostSeconds === "number") {
+            this.stats.totalBoostSeconds = Math.max(
+              0,
+              parsed.stats.totalBoostSeconds
+            );
+          }
+          if (
+            parsed.stats.clearedLevels &&
+            typeof parsed.stats.clearedLevels === "object"
+          ) {
+            for (const key of Object.keys(parsed.stats.clearedLevels)) {
+              if (parsed.stats.clearedLevels[key]) {
+                this.stats.clearedLevels[key] = true;
+              }
+            }
+          }
+        }
+      } catch (_) {
+        // Ignore corrupted storage gracefully
+      }
+    }
+
+    save() {
+      try {
+        if (typeof localStorage === "undefined") return;
+        localStorage.setItem(
+          this.storageKey,
+          JSON.stringify({
+            unlocked: this.unlocked,
+            stats: this.stats,
+          })
+        );
+      } catch (_) {
+        // Ignore storage quota errors cleanly
+      }
+    }
+
+    subscribe(listener) {
+      this.listeners.add(listener);
+      return () => this.listeners.delete(listener);
+    }
+
+    isUnlocked(id) {
+      return typeof this.unlocked[id] === "number";
+    }
+
+    getUnlockedCount() {
+      let count = 0;
+      for (const a of ACHIEVEMENTS) {
+        if (this.isUnlocked(a.id)) count += 1;
+      }
+      return count;
+    }
+
+    unlock(id) {
+      if (this.isUnlocked(id)) return false;
+      const meta = ACHIEVEMENTS.find((a) => a.id === id);
+      if (!meta) return false;
+      this.unlocked[id] = Date.now();
+      this.save();
+      for (const fn of this.listeners) {
+        fn(meta);
+      }
+      return true;
+    }
+
+    recordDriftCombo(points, clean) {
+      if (clean && points >= 250) {
+        this.unlock("perfect_drift");
+      }
+    }
+
+    recordCoreCollected() {
+      this.stats.totalCoresCollected += 1;
+      if (this.stats.totalCoresCollected >= 25) {
+        this.unlock("collector");
+      } else {
+        this.save();
+      }
+    }
+
+    recordBoostTime(dt) {
+      if (dt <= 0) return;
+      this.stats.totalBoostSeconds += dt;
+      if (this.stats.totalBoostSeconds >= 10.0) {
+        this.unlock("boost_master");
+      }
+    }
+
+    recordLevelCompleted(level, runCollisions) {
+      if (!level) return;
+      this.unlock("first_victory");
+
+      const sectorMap = [
+        "sector_1_clear",
+        "sector_2_clear",
+        "sector_3_clear",
+        "sector_4_clear",
+      ];
+      if (sectorMap[level.index]) {
+        this.unlock(sectorMap[level.index]);
+      }
+
+      if (level.hasObstacles && runCollisions === 0) {
+        this.unlock("no_collision");
+      }
+
+      this.stats.clearedLevels[String(level.index)] = true;
+      let allCleared = true;
+      for (const lvl of LEVELS) {
+        if (!this.stats.clearedLevels[String(lvl.index)]) {
+          allCleared = false;
+          break;
+        }
+      }
+      if (allCleared) {
+        this.unlock("all_levels_complete");
+      } else {
+        this.save();
+      }
+    }
+  }
+
+  /**
    * Procedural Web Audio API synthesizer generating dynamic engine hum,
    * throttle/brake response, drift tire screech, nitro boost, collisions,
    * energy core chimes, and UI interaction cues without external assets.
@@ -4430,10 +4667,13 @@
       this.levelsOpen = false;
       this.settingsOpen = false;
       this.recordsOpen = false;
+      this.trophiesOpen = false;
       this.scorePulseTimer = 0;
       this.boostPulseTimer = 0;
       this.livesPulseTimer = 0;
       this.weatherPulseTimer = 0;
+      this.toastQueue = [];
+      this.toastTimer = 0;
       this.pendingLevelIndex = 0;
 
       this._lastTelemetry = {
@@ -4531,6 +4771,7 @@
         overlayLevels: document.getElementById("overlay-levels"),
         overlaySettings: document.getElementById("overlay-settings"),
         overlayRecords: document.getElementById("overlay-records"),
+        overlayTrophies: document.getElementById("overlay-trophies"),
         overlayTutorialComplete: document.getElementById("overlay-tutorial-complete"),
 
         recordsGrid: document.getElementById("records-grid"),
@@ -4538,6 +4779,14 @@
         recBestDrift: document.getElementById("rec-best-drift"),
         recTotalClears: document.getElementById("rec-total-clears"),
         recordsConfirmBox: document.getElementById("records-confirm-box"),
+
+        trophyGrid: document.getElementById("trophy-grid"),
+        trophyProgressFill: document.getElementById("trophy-progress-fill"),
+        trophyProgressText: document.getElementById("trophy-progress-text"),
+        achievementToast: document.getElementById("achievement-toast"),
+        toastIcon: document.getElementById("toast-icon"),
+        toastTitle: document.getElementById("toast-title"),
+        toastDesc: document.getElementById("toast-desc"),
 
         tutorialBanner: document.getElementById("tutorial-banner"),
         tutorialStepBadge: document.getElementById("tutorial-step-badge"),
@@ -4604,6 +4853,7 @@
       bindClick("btn-open-tutorial", () => this.handlers.onStartTutorial());
       bindClick("btn-open-levels", () => this.openLevelSelect());
       bindClick("btn-open-records", () => this.openRecords());
+      bindClick("btn-open-trophies", () => this.openTrophies());
       bindClick("btn-open-settings", () => this.openSettings());
       bindClick("btn-menu-restart", () => this.handlers.onRestartFromLevelOne());
 
@@ -4639,8 +4889,12 @@
       bindClick("btn-paused-skip-tutorial", () => this.handlers.onSkipTutorial());
       bindClick("btn-paused-levels", () => this.openLevelSelect());
       bindClick("btn-paused-records", () => this.openRecords());
+      bindClick("btn-paused-trophies", () => this.openTrophies());
       bindClick("btn-paused-settings", () => this.openSettings());
       bindClick("btn-paused-menu", () => this.handlers.onMenu());
+
+      bindClick("btn-close-trophies", () => this.closeTrophies());
+      bindClick("btn-trophies-done", () => this.closeTrophies());
 
       bindClick("btn-close-records", () => this.closeRecords());
       bindClick("btn-records-done", () => this.closeRecords());
@@ -4780,6 +5034,80 @@
       this.recordsOpen = false;
       this.cancelResetRecords();
       this.setOverlayVisibility(this.el.overlayRecords, false);
+    }
+
+    openTrophies() {
+      this.trophiesOpen = true;
+      if (this.handlers.getAchievementsSnapshot) {
+        this.renderTrophyView(this.handlers.getAchievementsSnapshot());
+      }
+      this.setOverlayVisibility(this.el.overlayTrophies, true);
+    }
+
+    closeTrophies() {
+      this.trophiesOpen = false;
+      this.setOverlayVisibility(this.el.overlayTrophies, false);
+    }
+
+    renderTrophyView(snapshot) {
+      if (!snapshot) return;
+      const unlocked = snapshot.unlocked || {};
+      const total = ACHIEVEMENTS.length;
+      const count = snapshot.unlockedCount || 0;
+      const pct = Math.round((count / Math.max(1, total)) * 100);
+
+      if (this.el.trophyProgressText) {
+        this.el.trophyProgressText.textContent = `${count} / ${total} UNLOCKED`;
+      }
+      if (this.el.trophyProgressFill) {
+        this.el.trophyProgressFill.style.width = `${pct}%`;
+      }
+      if (!this.el.trophyGrid) return;
+      this.el.trophyGrid.innerHTML = "";
+
+      for (const item of ACHIEVEMENTS) {
+        const isOpen = typeof unlocked[item.id] === "number";
+        const card = document.createElement("div");
+        card.className = `trophy-card${isOpen ? " is-unlocked" : ""}`;
+        card.setAttribute("role", "listitem");
+        card.innerHTML = `
+          <div class="trophy-glyph" aria-hidden="true">${item.glyph}</div>
+          <div class="trophy-info">
+            <div class="trophy-top">
+              <strong class="trophy-title">${item.title}</strong>
+              <span class="trophy-tier">${isOpen ? `${item.tier} • UNLOCKED` : "LOCKED"}</span>
+            </div>
+            <p class="trophy-desc">${item.desc}</p>
+          </div>
+        `;
+        this.el.trophyGrid.appendChild(card);
+      }
+    }
+
+    enqueueAchievementToast(achievement) {
+      if (!achievement) return;
+      this.toastQueue.push(achievement);
+      if (this.toastTimer <= 0) {
+        this.showNextToast();
+      }
+    }
+
+    showNextToast() {
+      if (this.toastQueue.length === 0) {
+        if (this.el.achievementToast) {
+          this.el.achievementToast.hidden = true;
+        }
+        this.toastTimer = 0;
+        return;
+      }
+      const next = this.toastQueue.shift();
+      this.toastTimer = 3.4;
+      if (this.el.toastIcon) this.el.toastIcon.textContent = next.glyph;
+      if (this.el.toastTitle) this.el.toastTitle.textContent = next.title;
+      if (this.el.toastDesc) this.el.toastDesc.textContent = next.desc;
+      if (this.el.achievementToast) {
+        this.el.achievementToast.hidden = false;
+      }
     }
 
     promptResetRecords() {
@@ -5058,6 +5386,12 @@
           this.el.cardWeather.classList.remove("is-weather-shift");
         }
       }
+      if (this.toastTimer > 0) {
+        this.toastTimer -= dt;
+        if (this.toastTimer <= 0) {
+          this.showNextToast();
+        }
+      }
     }
 
     updateWeatherStatus(weather, pulseShift = false) {
@@ -5112,6 +5446,7 @@
         this.closeLevelSelect();
         this.closeSettings();
         this.closeRecords();
+        this.closeTrophies();
       }
 
       const isPlaying = state === GAME_STATES.PLAYING;
@@ -5331,6 +5666,7 @@
       this.settings = new SettingsManager();
       this.ghostManager = new GhostManager();
       this.recordsManager = new RecordsManager();
+      this.achievementManager = new AchievementManager();
       this.input = new InputController();
       this.audio = new ProceduralAudioEngine();
 
@@ -5340,6 +5676,8 @@
         sessionBestDrift: 0,
         newDriftRecordThisRun: false,
         newRecordBadges: [],
+        runCollisions: 0,
+        driftCollided: false,
         elapsedTime: 0,
         timeRemaining: 0,
         boostEnergy: 50,
@@ -5407,6 +5745,10 @@
       // Pre-allocated car callbacks (zero per-frame allocation)
       this.carCallbacks = {
         onWallImpact: (ix, iy) => {
+          if (!this.tutorial.active) {
+            this.sim.runCollisions += 1;
+            this.sim.driftCollided = true;
+          }
           if (this.settings.data.screenShake && !this.settings.data.reducedMotion) {
             this.sim.screenShake = Math.max(this.sim.screenShake, 0.14);
           }
@@ -5428,7 +5770,10 @@
         },
         onDriftFinished: (pts, dx, dy) => {
           this.hud.triggerScorePulse();
+          const cleanDrift = !this.sim.driftCollided && this.car.wallFlash <= 0;
+          this.sim.driftCollided = false;
           if (!this.tutorial.active) {
+            this.achievementManager.recordDriftCombo(pts, cleanDrift);
             this.sim.sessionBestDrift = Math.max(this.sim.sessionBestDrift, pts);
             const driftEval = this.recordsManager.evaluateDrift(
               this.currentLevelIndex,
@@ -5549,6 +5894,20 @@
         onResetRecords: () => {
           this.recordsManager.resetAll();
         },
+        getAchievementsSnapshot: () => ({
+          unlocked: this.achievementManager.unlocked,
+          unlockedCount: this.achievementManager.getUnlockedCount(),
+        }),
+      });
+
+      this.achievementManager.subscribe((achievement) => {
+        this.hud.enqueueAchievementToast(achievement);
+        if (this.hud.trophiesOpen) {
+          this.hud.renderTrophyView({
+            unlocked: this.achievementManager.unlocked,
+            unlockedCount: this.achievementManager.getUnlockedCount(),
+          });
+        }
       });
 
       this.settings.subscribe((data) => this.applySettings(data));
@@ -5560,6 +5919,10 @@
       };
 
       this.input.onCloseModal = () => {
+        if (this.hud.trophiesOpen) {
+          this.hud.closeTrophies();
+          return true;
+        }
         if (this.hud.recordsOpen) {
           this.hud.closeRecords();
           return true;
@@ -5706,6 +6069,8 @@
       this.sim.sessionBestDrift = 0;
       this.sim.newDriftRecordThisRun = false;
       this.sim.newRecordBadges = [];
+      this.sim.runCollisions = 0;
+      this.sim.driftCollided = false;
       this.sim.elapsedTime = 0;
       this.sim.timeRemaining = this.getEffectiveTimeLimit(level);
       this.sim.boostEnergy = 50;
@@ -6329,6 +6694,9 @@
       this.updateDriftTrails();
       this.updateBoostParticles();
       if (!this.tutorial.active) {
+        if (this.car.isBoosting) {
+          this.achievementManager.recordBoostTime(dt);
+        }
         this.updatePowerUps(dt, diff);
         this.updateGhostSystem(dt);
       }
@@ -6398,6 +6766,9 @@
           this.car.vy = ny * 240 - this.car.vy * 0.25;
 
           if (this.car.invulnTimer <= 0) {
+            if (!this.tutorial.active) {
+              this.sim.runCollisions += 1;
+            }
             if (this.tutorial.active) {
               this.car.invulnTimer = 1.2;
               this.tutorial.avoidTimer = Math.max(0, this.tutorial.avoidTimer - 1.5);
@@ -6653,6 +7024,9 @@
           this.sim.energyCollected += 1;
           this.sim.score += coreScore;
           this.sim.levelScore += coreScore;
+          if (!this.tutorial.active) {
+            this.achievementManager.recordCoreCollected();
+          }
           if (this.tutorial.active && this.tutorial.stepIndex === 4) {
             this.tutorial.coresCollected += 1;
           }
@@ -6721,6 +7095,7 @@
     }
 
     handleObjectiveComplete(level) {
+      this.achievementManager.recordLevelCompleted(level, this.sim.runCollisions);
       // Save completed attempt for future Ghost Racing replay
       if (this.sim.ghostRecording && this.sim.ghostRecording.length >= 1) {
         this.sim.ghostRecording.push({

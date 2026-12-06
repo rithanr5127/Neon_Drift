@@ -134,6 +134,16 @@
         </div>
       </div>
 
+      <!-- Achievement Unlocked Notification Toast -->
+      <aside class="achievement-toast" id="achievement-toast" role="status" aria-live="polite" hidden>
+        <div class="toast-icon" id="toast-icon" aria-hidden="true">&#127942;</div>
+        <div class="toast-body">
+          <span class="toast-eyebrow" id="toast-eyebrow">ACHIEVEMENT UNLOCKED</span>
+          <strong class="toast-title" id="toast-title">FIRST VICTORY</strong>
+          <span class="toast-desc" id="toast-desc">Complete any Neon Drift sector.</span>
+        </div>
+      </aside>
+
       <!-- Interactive Driving Tutorial Contextual HUD Banner -->
       <aside class="tutorial-banner" id="tutorial-banner" aria-label="Driving Tutorial Instructions" hidden>
         <div class="tutorial-banner-top">
@@ -194,6 +204,9 @@
               </button>
               <button type="button" class="btn btn--secondary" id="btn-open-records">
                 Records
+              </button>
+              <button type="button" class="btn btn--secondary" id="btn-open-trophies">
+                Trophies
               </button>
               <button type="button" class="btn btn--ghost" id="btn-open-settings">
                 Settings
@@ -439,6 +452,39 @@
         </div>
       </section>
 
+      <!-- Trophy Collection Overlay -->
+      <section class="overlay-screen" id="overlay-trophies" aria-labelledby="trophies-heading" hidden>
+        <div class="panel panel--wide panel--trophies">
+          <div class="panel-header">
+            <div>
+              <span class="panel-eyebrow">ACHIEVEMENTS // HALL OF TROPHIES</span>
+              <h2 class="panel-title" id="trophies-heading">TROPHY CABINET</h2>
+            </div>
+            <button type="button" class="btn btn--ghost btn--sm" id="btn-close-trophies">
+              Back
+            </button>
+          </div>
+
+          <div class="trophy-summary-bar">
+            <span class="pill-label">PROGRESS</span>
+            <div class="boost-track trophy-progress-track">
+              <div class="trophy-progress-fill" id="trophy-progress-fill" style="width: 0%;"></div>
+            </div>
+            <span class="pill-value" id="trophy-progress-text">0 / 10 UNLOCKED</span>
+          </div>
+
+          <div class="trophy-grid" id="trophy-grid" role="list">
+            <!-- Populated dynamically from ACHIEVEMENTS & AchievementManager -->
+          </div>
+
+          <div class="panel-actions">
+            <button type="button" class="btn btn--primary btn--sm" id="btn-trophies-done">
+              Done
+            </button>
+          </div>
+        </div>
+      </section>
+
       <!-- PAUSED Overlay -->
       <section class="overlay-screen" id="overlay-paused" aria-labelledby="paused-heading" hidden>
         <div class="panel panel--compact">
@@ -451,6 +497,7 @@
             <button type="button" class="btn btn--magenta-outline" id="btn-paused-skip-tutorial" hidden>Skip Tutorial</button>
             <button type="button" class="btn btn--secondary" id="btn-paused-levels">Level Selection</button>
             <button type="button" class="btn btn--secondary" id="btn-paused-records">Records</button>
+            <button type="button" class="btn btn--secondary" id="btn-paused-trophies">Trophies</button>
             <button type="button" class="btn btn--secondary" id="btn-paused-settings">Settings</button>
             <button type="button" class="btn btn--ghost" id="btn-paused-menu">Main Menu</button>
           </div>

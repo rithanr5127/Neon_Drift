@@ -106,6 +106,16 @@ Accessible from the **Main Menu** and **Pause Menu** (`Records`), stored locally
 - **New Record Highlights**: Gold popups announce mid-run Drift Combo records, while `LEVEL_COMPLETE` and `VICTORY` overlays display achievement badges (`NEW BEST TIME`, `NEW HIGH SCORE`, `NEW DRIFT RECORD`, `FASTEST OVERALL CLEAR`).
 - **Confirmed Reset**: Clearing saved records requires an explicit two-step inline confirmation dialog before deleting stored telemetry.
 
+### Achievement & Trophy System
+Unlock 10 persistent trophies stored locally in `localStorage` (`neonDriftAchievements`) and viewable anytime from the **Main Menu** or **Pause Menu** (`Trophies`):
+- **First Victory** (`Bronze`): Clear your first Neon Drift sector.
+- **Perfect Drift** (`Silver`): Finish a clean `250+` point drift combo with no wall collisions.
+- **Core Collector** (`Silver`): Collect `25` Energy Cores across real races.
+- **Untouchable** (`Gold`): Clear any obstacle challenge sector (Levels 02–04) with `0` collisions.
+- **Boost Master** (`Silver`): Sustain Nitro Boost for `10.0s` cumulative in real races.
+- **Sector Completion & Mastery Trophies**: `Training Graduate` (L01), `Neon Challenger` (L02), `Helix Striker` (L03), `Quantum Victor` (L04), and `Neon Grandmaster` (all 4 sectors cleared).
+- **Live Toast Queue**: Queued gold achievement notification banners announce unlocks in real time without unlocking during tutorials or invalid runs.
+
 ## Levels & Objectives
 
 ### Level 01 — DRIFT TRAINING
