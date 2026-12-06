@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>G0051 – NEON DRIFT</title>
   <link rel="stylesheet" href="style.css" />
   <script defer src="game.js"></script>
@@ -71,6 +71,37 @@
     <main class="stage-container" id="stage-container">
       <canvas id="game-canvas" aria-label="Neon Drift Game Canvas"></canvas>
 
+      <!-- Mobile Touch Controls (visible during PLAYING on touch / mobile viewports) -->
+      <div class="touch-controls" id="touch-controls" aria-label="Mobile Touch Driving Controls" hidden>
+        <div class="touch-cluster touch-cluster--left" role="group" aria-label="Steering Controls">
+          <button type="button" class="touch-btn touch-btn--steer" id="touch-left" data-touch-action="left" aria-label="Steer Left">
+            <span class="touch-icon" aria-hidden="true">&#9664;</span>
+            <span class="touch-label">LEFT</span>
+          </button>
+          <button type="button" class="touch-btn touch-btn--steer" id="touch-right" data-touch-action="right" aria-label="Steer Right">
+            <span class="touch-icon" aria-hidden="true">&#9654;</span>
+            <span class="touch-label">RIGHT</span>
+          </button>
+        </div>
+
+        <div class="touch-cluster touch-cluster--right" role="group" aria-label="Throttle and Boost Controls">
+          <button type="button" class="touch-btn touch-btn--nitro" id="touch-boost" data-touch-action="boost" aria-label="Nitro Boost">
+            <span class="touch-icon" aria-hidden="true">&#9889;</span>
+            <span class="touch-label">NITRO</span>
+          </button>
+          <div class="touch-pedals">
+            <button type="button" class="touch-btn touch-btn--brake" id="touch-brake" data-touch-action="brake" aria-label="Brake or Reverse">
+              <span class="touch-icon" aria-hidden="true">&#9660;</span>
+              <span class="touch-label">BRAKE</span>
+            </button>
+            <button type="button" class="touch-btn touch-btn--gas" id="touch-accelerate" data-touch-action="accelerate" aria-label="Accelerate">
+              <span class="touch-icon" aria-hidden="true">&#9650;</span>
+              <span class="touch-label">GAS</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
       <!-- MENU / Title Screen Overlay -->
       <section class="overlay-screen is-active" id="overlay-menu" aria-labelledby="title-heading">
         <div class="panel panel--title">
@@ -112,6 +143,7 @@
             <span><strong>SPACE</strong> BOOST</span>
             <span><strong>ESC</strong> PAUSE</span>
             <span><strong>R</strong> RESTART</span>
+            <span><strong>TOUCH</strong> ON-SCREEN CONTROLS</span>
           </footer>
         </div>
       </section>

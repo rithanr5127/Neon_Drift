@@ -129,22 +129,131 @@
   }
 
   /**
-   * Tracks keyboard state for driving, drifting, boosting, and quick actions.
+   * Tracks keyboard and multi-touch Pointer Events for driving,
+   * drifting, boosting, and quick actions without mutual interference.
    */
   class InputController {
     constructor() {
       this.keys = new Set();
+      this.touchPointers = new Map();
+      this.touchActions = {
+        left: 0,
+        right: 0,
+        accelerate: 0,
+        brake: 0,
+        boost: 0,
+      };
+      this.touchButtons = new Map();
+
       this.onPauseToggle = null;
       this.onRestart = null;
       this.onCloseModal = null;
+      this.onTouchDetected = null;
 
       window.addEventListener("keydown", (e) => this.handleKeyDown(e));
       window.addEventListener("keyup", (e) => this.handleKeyUp(e));
       window.addEventListener("blur", () => this.clear());
+      window.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "touch" && this.onTouchDetected) {
+          this.onTouchDetected();
+        }
+      });
+      window.addEventListener("pointerup", (e) => this.releasePointer(e.pointerId));
+      window.addEventListener("pointercancel", (e) => this.releasePointer(e.pointerId));
+    }
+
+    bindTouchControls(controlsEl, canvasEl) {
+      const mapping = [
+        ["left", "touch-left"],
+        ["right", "touch-right"],
+        ["accelerate", "touch-accelerate"],
+        ["brake", "touch-brake"],
+        ["boost", "touch-boost"],
+      ];
+
+      for (const [action, id] of mapping) {
+        const btn = document.getElementById(id);
+        if (!btn) continue;
+        this.touchButtons.set(action, btn);
+
+        btn.addEventListener("pointerdown", (e) => {
+          if (e.preventDefault) e.preventDefault();
+          if (this.onTouchDetected && (e.pointerType === "touch" || !e.pointerType)) {
+            this.onTouchDetected();
+          }
+          const pid = e.pointerId !== undefined ? e.pointerId : `btn-${action}`;
+          if (typeof btn.setPointerCapture === "function" && e.pointerId !== undefined) {
+            try {
+              btn.setPointerCapture(e.pointerId);
+            } catch (_) {
+              // Ignore synthetic pointer capture failures
+            }
+          }
+          this.touchPointers.set(pid, action);
+          this.syncTouchActions();
+        });
+
+        const endPointer = (e) => {
+          if (e.preventDefault) e.preventDefault();
+          const pid = e.pointerId !== undefined ? e.pointerId : `btn-${action}`;
+          this.releasePointer(pid);
+        };
+
+        btn.addEventListener("pointerup", endPointer);
+        btn.addEventListener("pointercancel", endPointer);
+        btn.addEventListener("lostpointercapture", endPointer);
+        btn.addEventListener("contextmenu", (e) => {
+          if (e.preventDefault) e.preventDefault();
+        });
+      }
+
+      const preventTouchScroll = (e) => {
+        if (e.preventDefault) e.preventDefault();
+      };
+      if (controlsEl && typeof controlsEl.addEventListener === "function") {
+        controlsEl.addEventListener("touchstart", preventTouchScroll, { passive: false });
+        controlsEl.addEventListener("touchmove", preventTouchScroll, { passive: false });
+      }
+      if (canvasEl && typeof canvasEl.addEventListener === "function") {
+        canvasEl.addEventListener("touchstart", preventTouchScroll, { passive: false });
+        canvasEl.addEventListener("touchmove", preventTouchScroll, { passive: false });
+      }
+    }
+
+    releasePointer(pointerId) {
+      if (this.touchPointers.delete(pointerId)) {
+        this.syncTouchActions();
+      }
+    }
+
+    syncTouchActions() {
+      this.touchActions.left = 0;
+      this.touchActions.right = 0;
+      this.touchActions.accelerate = 0;
+      this.touchActions.brake = 0;
+      this.touchActions.boost = 0;
+
+      for (const action of this.touchPointers.values()) {
+        if (action in this.touchActions) {
+          this.touchActions[action] += 1;
+        }
+      }
+
+      for (const [action, btn] of this.touchButtons.entries()) {
+        btn.classList.toggle("is-pressed", this.touchActions[action] > 0);
+      }
+    }
+
+    clearTouch() {
+      if (this.touchPointers.size > 0) {
+        this.touchPointers.clear();
+      }
+      this.syncTouchActions();
     }
 
     clear() {
       this.keys.clear();
+      this.clearTouch();
     }
 
     handleKeyDown(event) {
@@ -192,23 +301,39 @@
     }
 
     isAccelerating() {
-      return this.keys.has("KeyW") || this.keys.has("ArrowUp");
+      return (
+        this.keys.has("KeyW") ||
+        this.keys.has("ArrowUp") ||
+        this.touchActions.accelerate > 0
+      );
     }
 
     isBraking() {
-      return this.keys.has("KeyS") || this.keys.has("ArrowDown");
+      return (
+        this.keys.has("KeyS") ||
+        this.keys.has("ArrowDown") ||
+        this.touchActions.brake > 0
+      );
     }
 
     isSteeringLeft() {
-      return this.keys.has("KeyA") || this.keys.has("ArrowLeft");
+      return (
+        this.keys.has("KeyA") ||
+        this.keys.has("ArrowLeft") ||
+        this.touchActions.left > 0
+      );
     }
 
     isSteeringRight() {
-      return this.keys.has("KeyD") || this.keys.has("ArrowRight");
+      return (
+        this.keys.has("KeyD") ||
+        this.keys.has("ArrowRight") ||
+        this.touchActions.right > 0
+      );
     }
 
     isBoosting() {
-      return this.keys.has("Space");
+      return this.keys.has("Space") || this.touchActions.boost > 0;
     }
   }
 
@@ -898,7 +1023,7 @@
     updateCamera(car, state, dt, visualTime) {
       if (this.track.level.singleScreen) {
         const padX = 48;
-        const padY = 82;
+        const padY = this.width <= 960 ? 110 : 82;
         const fitX = (this.width - padX) / this.track.bounds.width;
         const fitY = (this.height - padY) / this.track.bounds.height;
         const targetZoom = clamp(Math.min(fitX, fitY), 0.32, 1.35);
@@ -1505,12 +1630,17 @@
         lives: "",
         timer: "",
         boost: -1,
+        boostEmpty: null,
         lowTime: null,
         lowTimePulse: null,
         lowLives: null,
       };
 
       this.el = {
+        appShell: document.getElementById("app-shell"),
+        touchControls: document.getElementById("touch-controls"),
+        touchBoost: document.getElementById("touch-boost"),
+
         level: document.getElementById("hud-level"),
         objective: document.getElementById("hud-objective"),
         lives: document.getElementById("hud-lives"),
@@ -1727,6 +1857,14 @@
         this.closeLevelSelect();
       }
 
+      const isPlaying = state === GAME_STATES.PLAYING;
+      if (this.el.appShell) {
+        this.el.appShell.classList.toggle("is-playing", isPlaying);
+      }
+      if (this.el.touchControls) {
+        this.el.touchControls.hidden = !isPlaying;
+      }
+
       const formattedScore = this.formatScore(sim.score);
       const displayTime =
         level.timerMode === "countdown" ? sim.timeRemaining : sim.elapsedTime;
@@ -1814,6 +1952,14 @@
         this.el.boostFill.style.width = `${boostRounded}%`;
         this.el.boostBarWrap.setAttribute("aria-valuenow", String(boostRounded));
       }
+
+      const boostEmpty = sim.boostEnergy <= 0.5;
+      if (cache.boostEmpty !== boostEmpty) {
+        cache.boostEmpty = boostEmpty;
+        if (this.el.touchBoost) {
+          this.el.touchBoost.classList.toggle("is-depleted", boostEmpty);
+        }
+      }
     }
 
     formatScore(score) {
@@ -1900,7 +2046,15 @@
 
       const canvas = document.getElementById("game-canvas");
       const stage = document.getElementById("stage-container");
+      const touchControlsEl = document.getElementById("touch-controls");
       this.renderer = new CanvasRenderer(canvas, stage, this.getActiveTrack());
+
+      this.input.bindTouchControls(touchControlsEl, canvas);
+      this.input.onTouchDetected = () => {
+        if (this.hud.el.appShell) {
+          this.hud.el.appShell.classList.add("touch-active");
+        }
+      };
 
       this.hud = new HUDController({
         onStart: () => this.startGame(),

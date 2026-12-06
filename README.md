@@ -22,6 +22,12 @@ The application consists strictly of three source files plus documentation:
 | `Esc` / `P` | Pause or Resume |
 | `R` | Quick Restart (active level) |
 
+### Mobile Touch Controls
+On touchscreens and mobile/tablet viewports, on-screen Pointer Event controls appear during gameplay:
+- **Left Cluster**: `LEFT` and `RIGHT` virtual steering pads
+- **Right Cluster**: `GAS` (accelerate), `BRAKE` (brake/reverse), and `NITRO` (boost)
+- Supports simultaneous multi-touch holds (e.g., steering + throttle + nitro) without interfering with keyboard input.
+
 ## Levels & Objectives
 
 ### Level 01 — DRIFT TRAINING
