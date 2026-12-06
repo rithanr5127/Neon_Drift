@@ -1348,6 +1348,152 @@
   }
 
   /**
+   * Optional racing challenges and mission definitions independent of main
+   * sector objectives. Missions award bonus points and Nitro energy.
+   */
+  const MISSIONS = [
+    {
+      id: "drift_900",
+      category: "drift_distance",
+      title: "LONG SLIDE",
+      hudLabel: "DRIFT 900",
+      target: 900,
+      rewardScore: 450,
+      rewardBoost: 30,
+      desc: "Sustain drifts across 900m of cumulative slide distance in one run.",
+    },
+    {
+      id: "cores_8",
+      category: "core_collection",
+      title: "CORE SURGE",
+      hudLabel: "8 CORES",
+      target: 8,
+      rewardScore: 500,
+      rewardBoost: 35,
+      desc: "Collect 8 Energy Cores within a single sector or challenge run.",
+    },
+    {
+      id: "zero_contact",
+      category: "no_collision",
+      title: "ZERO CONTACT",
+      hudLabel: "0 HITS",
+      target: 1,
+      rewardScore: 750,
+      rewardBoost: 40,
+      desc: "Clear any sector or racing mode cleanly with zero collisions.",
+    },
+    {
+      id: "boost_4s",
+      category: "timed_boost",
+      title: "NITRO MARATHON",
+      hudLabel: "BOOST 4.0S",
+      target: 4.0,
+      rewardScore: 550,
+      rewardBoost: 50,
+      desc: "Maintain Nitro Boost active for 4.0 cumulative seconds in one run.",
+    },
+    {
+      id: "drift_2200",
+      category: "drift_distance",
+      title: "PHANTOM DRIFT PRO",
+      hudLabel: "DRIFT 2200",
+      target: 2200,
+      rewardScore: 1000,
+      rewardBoost: 60,
+      desc: "Chain high-speed corner slides to reach 2,200m drift distance in one run.",
+    },
+  ];
+
+  class MissionManager {
+    constructor() {
+      this.storageKey = "neonDriftMissions";
+      this.completed = {};
+      this.selectedMissionId = null;
+      this.load();
+    }
+
+    load() {
+      try {
+        if (typeof localStorage === "undefined") return;
+        const raw = localStorage.getItem(this.storageKey);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object") return;
+        if (parsed.completed && typeof parsed.completed === "object") {
+          for (const m of MISSIONS) {
+            if (typeof parsed.completed[m.id] === "number") {
+              this.completed[m.id] = parsed.completed[m.id];
+            }
+          }
+        }
+        if (
+          typeof parsed.selectedMissionId === "string" &&
+          MISSIONS.some((m) => m.id === parsed.selectedMissionId)
+        ) {
+          this.selectedMissionId = parsed.selectedMissionId;
+        }
+      } catch (_) {
+        // Ignore corrupted storage cleanly
+      }
+    }
+
+    save() {
+      try {
+        if (typeof localStorage === "undefined") return;
+        localStorage.setItem(
+          this.storageKey,
+          JSON.stringify({
+            completed: this.completed,
+            selectedMissionId: this.selectedMissionId,
+          })
+        );
+      } catch (_) {
+        // Ignore storage quota errors gracefully
+      }
+    }
+
+    getMission(id = this.selectedMissionId) {
+      if (!id) return null;
+      return MISSIONS.find((m) => m.id === id) || null;
+    }
+
+    selectMission(id) {
+      const valid = id ? this.getMission(id) : null;
+      this.selectedMissionId = valid ? valid.id : null;
+      this.save();
+      return valid;
+    }
+
+    clearMission() {
+      this.selectedMissionId = null;
+      this.save();
+    }
+
+    isCompleted(id) {
+      return typeof this.completed[id] === "number";
+    }
+
+    getCompletedCount() {
+      let count = 0;
+      for (const m of MISSIONS) {
+        if (this.isCompleted(m.id)) count += 1;
+      }
+      return count;
+    }
+
+    markCompleted(id) {
+      const mission = this.getMission(id);
+      if (!mission) return { mission: null, firstTime: false };
+      const firstTime = !this.isCompleted(mission.id);
+      if (firstTime) {
+        this.completed[mission.id] = Date.now();
+        this.save();
+      }
+      return { mission, firstTime };
+    }
+  }
+
+  /**
    * Procedural Web Audio API synthesizer generating dynamic engine hum,
    * throttle/brake response, drift tire screech, nitro boost, collisions,
    * energy core chimes, and UI interaction cues without external assets.
@@ -4944,9 +5090,35 @@
           16,
           telemetryY
         );
+        telemetryY += 20;
       } else if (sim.ghostEnabled) {
         ctx.fillStyle = hiContrast ? "#c8f8ff" : "rgba(160, 195, 225, 0.65)";
         ctx.fillText("GHOST READY (NO PRIOR RUN)", 16, telemetryY);
+        telemetryY += 20;
+      }
+
+      if (sim.missionId) {
+        const activeMission = MISSIONS.find((m) => m.id === sim.missionId);
+        if (activeMission) {
+          let missionText = `MISSION ${activeMission.title}: `;
+          if (sim.missionState === "complete") {
+            ctx.fillStyle = "#00ff9d";
+            missionText += "COMPLETE!";
+          } else if (sim.missionState === "failed") {
+            ctx.fillStyle = "#ff4d94";
+            missionText += "FAILED";
+          } else {
+            ctx.fillStyle = hiContrast ? "#ffff00" : "#ffd60a";
+            if (activeMission.category === "no_collision") {
+              missionText += "CLEAN RUN";
+            } else if (activeMission.category === "timed_boost") {
+              missionText += `${Math.min(activeMission.target, sim.missionProgress).toFixed(1)}/${activeMission.target.toFixed(1)}S`;
+            } else {
+              missionText += `${Math.min(activeMission.target, Math.floor(sim.missionProgress))}/${activeMission.target}`;
+            }
+          }
+          ctx.fillText(missionText, 16, telemetryY);
+        }
       }
       ctx.restore();
     }
@@ -5204,6 +5376,7 @@
       this.trophiesOpen = false;
       this.garageOpen = false;
       this.modesOpen = false;
+      this.missionsOpen = false;
       this.pendingModeId = "campaign";
       this.scorePulseTimer = 0;
       this.boostPulseTimer = 0;
@@ -5222,6 +5395,7 @@
         boostEmpty: null,
         powerUpKey: "",
         powerUpPct: -1,
+        missionKey: "",
         gamepadConnected: null,
         gamepadLabel: "",
         weatherId: "",
@@ -5252,6 +5426,11 @@
         powerUpTimer: document.getElementById("hud-powerup-timer"),
         powerUpFill: document.getElementById("hud-powerup-fill"),
         powerUpBarWrap: document.getElementById("hud-powerup-bar-wrap"),
+        cardMission: document.getElementById("hud-card-mission"),
+        missionName: document.getElementById("hud-mission-name"),
+        missionStatus: document.getElementById("hud-mission-status"),
+        missionFill: document.getElementById("hud-mission-fill"),
+        missionBarWrap: document.getElementById("hud-mission-bar-wrap"),
         gamepadText: document.getElementById("hud-gamepad"),
         weatherText: document.getElementById("hud-weather"),
 
@@ -5316,11 +5495,16 @@
         },
         overlayLevels: document.getElementById("overlay-levels"),
         overlayModes: document.getElementById("overlay-modes"),
+        overlayMissions: document.getElementById("overlay-missions"),
         overlaySettings: document.getElementById("overlay-settings"),
         overlayRecords: document.getElementById("overlay-records"),
         overlayTrophies: document.getElementById("overlay-trophies"),
         overlayGarage: document.getElementById("overlay-garage"),
         overlayTutorialComplete: document.getElementById("overlay-tutorial-complete"),
+
+        missionGrid: document.getElementById("mission-grid"),
+        missionProgressFill: document.getElementById("mission-progress-fill"),
+        missionProgressText: document.getElementById("mission-progress-text"),
 
         garagePreviewCanvas: document.getElementById("garage-preview-canvas"),
         garageSpecSummary: document.getElementById("garage-spec-summary"),
@@ -5409,6 +5593,7 @@
       bindClick("btn-start-game", () => this.handlers.onStart());
       bindClick("btn-open-tutorial", () => this.handlers.onStartTutorial());
       bindClick("btn-open-modes", () => this.openModes());
+      bindClick("btn-open-missions", () => this.openMissions());
       bindClick("btn-open-levels", () => this.openLevelSelect());
       bindClick("btn-open-records", () => this.openRecords());
       bindClick("btn-open-trophies", () => this.openTrophies());
@@ -5451,10 +5636,27 @@
         }
       });
 
+      bindClick("btn-close-missions", () => this.closeMissions());
+      bindClick("btn-clear-mission", () => {
+        if (this.handlers.onClearMission) {
+          this.handlers.onClearMission();
+        }
+        if (this.handlers.getMissionsSnapshot) {
+          this.renderMissionView(this.handlers.getMissionsSnapshot());
+        }
+      });
+      bindClick("btn-launch-mission", () => {
+        this.closeMissions();
+        if (this.handlers.onLaunchMission) {
+          this.handlers.onLaunchMission();
+        }
+      });
+
       bindClick("btn-resume-game", () => this.handlers.onResume());
       bindClick("btn-paused-restart", () => this.handlers.onRestart());
       bindClick("btn-paused-skip-tutorial", () => this.handlers.onSkipTutorial());
       bindClick("btn-paused-modes", () => this.openModes());
+      bindClick("btn-paused-missions", () => this.openMissions());
       bindClick("btn-paused-levels", () => this.openLevelSelect());
       bindClick("btn-paused-records", () => this.openRecords());
       bindClick("btn-paused-trophies", () => this.openTrophies());
@@ -6043,6 +6245,68 @@
       this.setOverlayVisibility(this.el.overlayModes, false);
     }
 
+    openMissions() {
+      this.missionsOpen = true;
+      if (this.handlers.getMissionsSnapshot) {
+        this.renderMissionView(this.handlers.getMissionsSnapshot());
+      }
+      this.setOverlayVisibility(this.el.overlayMissions, true);
+    }
+
+    closeMissions() {
+      this.missionsOpen = false;
+      this.setOverlayVisibility(this.el.overlayMissions, false);
+    }
+
+    renderMissionView(snapshot) {
+      if (!snapshot) return;
+      const completed = snapshot.completed || {};
+      const selectedId = snapshot.selectedMissionId || null;
+      const total = MISSIONS.length;
+      const count = snapshot.completedCount || 0;
+      const pct = Math.round((count / Math.max(1, total)) * 100);
+
+      if (this.el.missionProgressText) {
+        this.el.missionProgressText.textContent = `${count} / ${total} COMPLETED`;
+      }
+      if (this.el.missionProgressFill) {
+        this.el.missionProgressFill.style.width = `${pct}%`;
+      }
+      if (!this.el.missionGrid) return;
+      this.el.missionGrid.innerHTML = "";
+
+      for (const mission of MISSIONS) {
+        const isDone = typeof completed[mission.id] === "number";
+        const isSelected = selectedId === mission.id;
+        const card = document.createElement("button");
+        card.type = "button";
+        card.className = `mission-card${isSelected ? " is-selected" : ""}${isDone ? " is-completed" : ""}`;
+        card.setAttribute("role", "listitem");
+        card.dataset.missionId = mission.id;
+        const catLabel = mission.category.replace("_", " ").toUpperCase();
+        card.innerHTML = `
+          <div class="level-card-top">
+            <span class="level-code">${catLabel}</span>
+            <span class="level-tier">${isSelected ? "ACTIVE" : isDone ? "COMPLETED" : "OPTIONAL"}</span>
+          </div>
+          <div class="level-name">${mission.title}</div>
+          <div class="level-desc">${mission.desc}</div>
+          <div class="mission-reward">REWARD: +${mission.rewardScore} PTS • +${mission.rewardBoost}% NITRO</div>
+        `;
+        card.addEventListener("click", (e) => {
+          e.currentTarget.blur();
+          if (this.handlers.onMenuClick) this.handlers.onMenuClick();
+          if (this.handlers.onSelectMission) {
+            this.handlers.onSelectMission(isSelected ? null : mission.id);
+          }
+          if (this.handlers.getMissionsSnapshot) {
+            this.renderMissionView(this.handlers.getMissionsSnapshot());
+          }
+        });
+        this.el.missionGrid.appendChild(card);
+      }
+    }
+
     setOverlayVisibility(element, visible) {
       if (!element) return;
       if (visible) {
@@ -6153,6 +6417,7 @@
       if (state === GAME_STATES.PLAYING) {
         this.closeLevelSelect();
         this.closeModes();
+        this.closeMissions();
         this.closeSettings();
         this.closeRecords();
         this.closeTrophies();
@@ -6387,6 +6652,54 @@
           this.el.powerUpBarWrap.setAttribute("aria-valuenow", String(puPct));
         }
       }
+
+      const activeMission =
+        !tutorialActive && sim.missionId
+          ? MISSIONS.find((m) => m.id === sim.missionId) || null
+          : null;
+      let mState = activeMission ? sim.missionState || "active" : "none";
+      let mName = activeMission ? activeMission.title : "MISSION";
+      let mStatus = "OPTIONAL";
+      let mPct = 0;
+      if (activeMission) {
+        if (mState === "complete") {
+          mStatus = "COMPLETE!";
+          mPct = 100;
+        } else if (mState === "failed") {
+          mStatus = "FAILED";
+          mPct = 0;
+        } else if (activeMission.category === "no_collision") {
+          mStatus = "0 HITS";
+          mPct = 50;
+        } else if (activeMission.category === "timed_boost") {
+          const cur = Math.min(activeMission.target, sim.missionProgress || 0);
+          mStatus = `${cur.toFixed(1)}/${activeMission.target.toFixed(1)}S`;
+          mPct = clamp(Math.round((cur / activeMission.target) * 100), 0, 100);
+        } else {
+          const cur = Math.min(activeMission.target, Math.floor(sim.missionProgress || 0));
+          mStatus = `${cur}/${activeMission.target}`;
+          mPct = clamp(Math.round((cur / activeMission.target) * 100), 0, 100);
+        }
+      }
+      const missionKey = `${activeMission ? activeMission.id : "none"}:${mState}:${mStatus}:${mPct}`;
+      if (cache.missionKey !== missionKey) {
+        cache.missionKey = missionKey;
+        if (this.el.cardMission) {
+          this.el.cardMission.dataset.missionState = mState;
+        }
+        if (this.el.missionName) {
+          this.el.missionName.textContent = mName;
+        }
+        if (this.el.missionStatus) {
+          this.el.missionStatus.textContent = mStatus;
+        }
+        if (this.el.missionFill) {
+          this.el.missionFill.style.width = `${mPct}%`;
+        }
+        if (this.el.missionBarWrap) {
+          this.el.missionBarWrap.setAttribute("aria-valuenow", String(mPct));
+        }
+      }
     }
 
     updateGamepadStatus(gamepad) {
@@ -6454,6 +6767,7 @@
       this.ghostManager = new GhostManager();
       this.recordsManager = new RecordsManager();
       this.achievementManager = new AchievementManager();
+      this.missionManager = new MissionManager();
       this.input = new InputController();
       this.audio = new ProceduralAudioEngine();
 
@@ -6478,6 +6792,10 @@
         tutorialStep: 1,
         lives: Infinity,
         gameOverReason: "",
+        missionId: null,
+        missionProgress: 0,
+        missionTarget: 0,
+        missionState: "none",
         visualTime: 0,
         bannerTimer: 0,
         screenShake: 0,
@@ -6727,6 +7045,42 @@
           unlocked: this.achievementManager.unlocked,
           unlockedCount: this.achievementManager.getUnlockedCount(),
         }),
+        getMissionsSnapshot: () => ({
+          selectedMissionId: this.missionManager.selectedMissionId,
+          completed: this.missionManager.completed,
+          completedCount: this.missionManager.getCompletedCount(),
+        }),
+        onSelectMission: (id) => {
+          this.missionManager.selectMission(id);
+          if (this.stateMachine.is(GAME_STATES.MENU)) {
+            this.configureLevelSession(this.currentLevelIndex, true);
+          } else {
+            this.syncActiveMissionToSim();
+          }
+        },
+        onClearMission: () => {
+          this.missionManager.clearMission();
+          if (this.stateMachine.is(GAME_STATES.MENU)) {
+            this.configureLevelSession(this.currentLevelIndex, true);
+          } else {
+            this.syncActiveMissionToSim();
+          }
+        },
+        onLaunchMission: () => {
+          this.tutorial.active = false;
+          this.configureLevelSession(this.currentLevelIndex, true);
+          if (!this.stateMachine.is(GAME_STATES.PLAYING)) {
+            this.stateMachine.transition(GAME_STATES.PLAYING);
+          } else {
+            this.hud.syncState(
+              GAME_STATES.PLAYING,
+              this.sim,
+              this.getCurrentLevel(),
+              false,
+              this.getEffectiveLives(this.getCurrentLevel())
+            );
+          }
+        },
       });
 
       this.achievementManager.subscribe((achievement) => {
@@ -6748,6 +7102,10 @@
       };
 
       this.input.onCloseModal = () => {
+        if (this.hud.missionsOpen) {
+          this.hud.closeMissions();
+          return true;
+        }
         if (this.hud.modesOpen) {
           this.hud.closeModes();
           return true;
@@ -6955,6 +7313,92 @@
       this.hud.highlightLevelCard(index);
     }
 
+    syncActiveMissionToSim() {
+      const mission = this.tutorial.active ? null : this.missionManager.getMission();
+      if (!mission) {
+        this.sim.missionId = null;
+        this.sim.missionProgress = 0;
+        this.sim.missionTarget = 0;
+        this.sim.missionState = "none";
+      } else {
+        this.sim.missionId = mission.id;
+        this.sim.missionProgress = 0;
+        this.sim.missionTarget = mission.target;
+        this.sim.missionState =
+          mission.category === "no_collision" && this.sim.runCollisions > 0
+            ? "failed"
+            : "active";
+      }
+      const level = this.getCurrentLevel();
+      this.hud.updateTelemetry(
+        this.sim,
+        level,
+        this.tutorial.active,
+        this.getEffectiveLives(level)
+      );
+    }
+
+    completeActiveMission(mission) {
+      if (!mission || this.sim.missionState !== "active") return;
+      this.sim.missionProgress = mission.target;
+      this.sim.missionState = "complete";
+      this.sim.score += mission.rewardScore;
+      this.sim.levelScore += mission.rewardScore;
+      this.sim.boostEnergy = clamp(this.sim.boostEnergy + mission.rewardBoost, 0, 100);
+      this.missionManager.markCompleted(mission.id);
+      this.hud.triggerScorePulse();
+      this.hud.triggerBoostPulse();
+      this.audio.playCorePickup();
+      this.spawnRing(this.car.x, this.car.y, "255, 214, 10", 88);
+      this.spawnPopup(
+        this.car.x,
+        this.car.y,
+        `MISSION COMPLETE! +${mission.rewardScore}`,
+        "255, 214, 10"
+      );
+    }
+
+    updateActiveMission(dt, isRunClear = false) {
+      if (this.tutorial.active || !this.sim.missionId || this.sim.missionState !== "active") {
+        return;
+      }
+      const mission = this.missionManager.getMission(this.sim.missionId);
+      if (!mission) return;
+
+      if (mission.category === "drift_distance") {
+        if (this.car.isDrifting && dt > 0) {
+          this.sim.missionProgress += Math.abs(this.car.speed) * dt;
+        }
+        if (this.sim.missionProgress >= mission.target) {
+          this.completeActiveMission(mission);
+        }
+      } else if (mission.category === "core_collection") {
+        this.sim.missionProgress = this.sim.energyCollected;
+        if (this.sim.missionProgress >= mission.target) {
+          this.completeActiveMission(mission);
+        }
+      } else if (mission.category === "timed_boost") {
+        if (this.car.isBoosting && dt > 0) {
+          this.sim.missionProgress += dt;
+        }
+        if (this.sim.missionProgress >= mission.target) {
+          this.completeActiveMission(mission);
+        }
+      } else if (mission.category === "no_collision") {
+        if (this.sim.runCollisions > 0) {
+          this.sim.missionState = "failed";
+          this.spawnPopup(
+            this.car.x,
+            this.car.y,
+            "MISSION FAILED: COLLISION",
+            "255, 77, 148"
+          );
+        } else if (isRunClear) {
+          this.completeActiveMission(mission);
+        }
+      }
+    }
+
     configureLevelSession(levelIndex, resetScore = true) {
       this.currentLevelIndex = levelIndex;
       const level = this.getCurrentLevel();
@@ -6987,6 +7431,7 @@
       this.sim.energyCollected = 0;
       this.sim.lives = maxLives;
       this.sim.gameOverReason = "";
+      this.syncActiveMissionToSim();
       this.sim.bannerTimer = 2.6;
       this.sim.screenShake = 0;
       this.sim.collisionFlash = 0;
@@ -7599,6 +8044,7 @@
         if (this.sim.timeRemaining <= 0) {
           if (this.sim.gameMode === "survival" && this.sim.lives > 0) {
             this.sim.score += Math.max(0, this.sim.lives) * 200;
+            this.updateActiveMission(0, true);
             this.hud.updateTelemetry(this.sim, level, false, maxLives);
             this.stateMachine.transition(GAME_STATES.WIN);
             return;
@@ -7650,6 +8096,7 @@
         if (this.sim.aiRacers && this.sim.aiRacers.length > 0) {
           this.updateAIRacers(dt, track, diff, this.sim.weatherProfile);
         }
+        this.updateActiveMission(dt, false);
         if (this.updateModeObjectives(dt, level, maxLives)) {
           return;
         }
@@ -8223,6 +8670,7 @@
           );
           if (this.sim.lapsCompleted >= GAME_MODES.time_trial.targetLaps) {
             this.sim.score += Math.round(this.sim.timeRemaining * 40) + 1000;
+            this.updateActiveMission(0, true);
             this.hud.updateTelemetry(this.sim, level, false, maxLives);
             this.stateMachine.transition(GAME_STATES.WIN);
             return true;
@@ -8239,6 +8687,7 @@
         }
         if (this.sim.driftScoreTotal >= GAME_MODES.endless_drift.driftTarget) {
           this.sim.score += 500;
+          this.updateActiveMission(0, true);
           this.hud.updateTelemetry(this.sim, level, false, maxLives);
           this.stateMachine.transition(GAME_STATES.WIN);
           return true;
@@ -8246,6 +8695,7 @@
       } else if (modeId === "score_attack") {
         if (this.sim.score >= GAME_MODES.score_attack.scoreTarget) {
           this.sim.score += Math.round(this.sim.timeRemaining * 25);
+          this.updateActiveMission(0, true);
           this.hud.updateTelemetry(this.sim, level, false, maxLives);
           this.stateMachine.transition(GAME_STATES.WIN);
           return true;
@@ -8377,6 +8827,7 @@
     }
 
     handleObjectiveComplete(level) {
+      this.updateActiveMission(0, true);
       this.achievementManager.recordLevelCompleted(level, this.sim.runCollisions);
       // Save completed attempt for future Ghost Racing replay
       if (this.sim.ghostRecording && this.sim.ghostRecording.length >= 1) {

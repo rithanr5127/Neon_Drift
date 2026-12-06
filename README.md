@@ -139,6 +139,16 @@ Autonomous computer-controlled rivals race on Campaign Challenge Sectors (Levels
 - **Boundary & Anti-Stuck Watchdog**: Enforces track barriers every tick and automatically recovers stalled opponents via reverse-realign or centerline snap.
 - **Difficulty Speed Scaling**: Scales AI pace evenly across `Easy` (`0.76x`), `Normal` (`0.92x`), and `Hard` (`1.04x`).
 
+### Optional Racing Challenges & Missions
+Accessible from the **Main Menu** and **Pause Menu** (`Missions`), offering 5 optional bonus challenges alongside normal sector and mode objectives:
+- **4 Challenge Categories**:
+  - **Drift Distance**: `LONG SLIDE` (`900m`) and `PHANTOM DRIFT PRO` (`2,200m`).
+  - **Energy Core Collection**: `CORE SURGE` (`8` Energy Cores in one run).
+  - **Collision-Free Driving**: `ZERO CONTACT` (clear any non-tutorial sector or mode with `0` collisions).
+  - **Timed Boost**: `NITRO MARATHON` (sustain Nitro Boost for `4.0s` in a single run).
+- **Live Telemetry & Rewards**: Displays real-time mission progress in the `#hud-card-mission` HUD widget and on-canvas readout, granting bonus Score and Nitro Boost recharge upon completion without replacing core level objectives.
+- **Optional & Persistent**: Players can select, clear (`Clear Active Mission`), or skip missions at any time; completion status and active mission selection persist locally in `localStorage` (`neonDriftMissions`).
+
 ## Levels & Objectives
 
 ### Level 01 — DRIFT TRAINING
