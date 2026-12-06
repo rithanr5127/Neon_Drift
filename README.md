@@ -30,6 +30,12 @@ Built purely with the browser **Web Audio API** (zero audio files or external de
 - Procedural SFX for energy core pickups, wall scrapes, blocker impacts, UI clicks, and win/loss cues
 - HUD Mute toggle (`Sound On` / `Muted`) and Volume slider with browser autoplay-restriction handling
 
+### Adaptive Difficulty Selection
+Selectable from the **Main Menu** and **Level Selection** (`Easy`, `Normal`, `Hard`), saved in `localStorage` and displayed in the HUD:
+- **Easy**: `0.72x` blocker speed, `95s` Level 2 countdown, `4` lives, centered core placement, `+30%` boost per core, and stronger stability assist.
+- **Normal (Default)**: Original balanced gameplay (`1.0x` blocker speed, `75s` countdown, `3` lives, `+25%` boost per core).
+- **Hard**: `1.32x` blocker speed, `55s` countdown, `2` lives, wider corner core placement, `+20%` boost per core, and raw responsive handling.
+
 ### Interactive Driving Tutorial
 Accessible from the Main Menu (`Driving Tutorial`) on Level 1's single-screen circuit without affecting regular level objectives:
 1. **Acceleration & Braking** (`W`/`S`, Touch, or Controller)

@@ -89,6 +89,61 @@
     },
   ]);
 
+  /**
+   * Adaptive difficulty profiles.
+   * Normal preserves the exact original gameplay parameters as default.
+   */
+  const DIFFICULTY_PROFILES = Object.freeze({
+    easy: {
+      id: "easy",
+      label: "EASY",
+      summary:
+        "EASY — Slower blockers (0.72x), 95s countdown, 4 lives, stronger stability assist.",
+      obstacleSpeedMult: 0.72,
+      timeBonusSec: 20,
+      livesOffset: 1,
+      lateralSpreadMult: 0.62,
+      orbRespawnMult: 0.75,
+      orbBoostAmount: 30,
+      pickupMargin: 13,
+      gripAssistMult: 1.18,
+      steerAssistMult: 1.0,
+      wallBounceDamping: 0.92,
+    },
+    normal: {
+      id: "normal",
+      label: "NORMAL",
+      summary:
+        "NORMAL — Original challenge: 75s countdown, 3 lives, balanced handling.",
+      obstacleSpeedMult: 1.0,
+      timeBonusSec: 0,
+      livesOffset: 0,
+      lateralSpreadMult: 1.0,
+      orbRespawnMult: 1.0,
+      orbBoostAmount: 25,
+      pickupMargin: 8,
+      gripAssistMult: 1.0,
+      steerAssistMult: 1.0,
+      wallBounceDamping: 0.86,
+    },
+    hard: {
+      id: "hard",
+      label: "HARD",
+      summary:
+        "HARD — Fast blockers (1.32x), 55s countdown, 2 lives, wider orb lines & raw handling.",
+      obstacleSpeedMult: 1.32,
+      timeBonusSec: -20,
+      livesOffset: -1,
+      lateralSpreadMult: 1.32,
+      orbRespawnMult: 1.28,
+      orbBoostAmount: 20,
+      pickupMargin: 6,
+      gripAssistMult: 0.88,
+      steerAssistMult: 1.06,
+      wallBounceDamping: 0.8,
+    },
+  });
+
   function clamp(val, min, max) {
     return Math.max(min, Math.min(max, val));
   }
@@ -152,6 +207,7 @@
       }
 
       return {
+        difficulty: "normal",
         masterVolume: 0.7,
         sfxVolume: 0.85,
         muted: false,
@@ -201,6 +257,9 @@
         if (raw) {
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed === "object") {
+            if (typeof parsed.difficulty === "string" && parsed.difficulty in DIFFICULTY_PROFILES) {
+              this.data.difficulty = parsed.difficulty;
+            }
             if (typeof parsed.masterVolume === "number") {
               this.data.masterVolume = clamp(parsed.masterVolume, 0, 1);
             }
@@ -1541,11 +1600,16 @@
       };
     }
 
-    createEnergyCollectibles() {
+    createEnergyCollectibles(difficultyProfile = DIFFICULTY_PROFILES.normal) {
       const orbs = [];
       const count = this.level.energyOrbCount;
       const n = this.points.length;
-      const lateralSpread = this.roadHalfWidth * 0.44;
+      const maxSpread = this.roadHalfWidth - 28;
+      const lateralSpread = clamp(
+        this.roadHalfWidth * 0.44 * difficultyProfile.lateralSpreadMult,
+        0,
+        maxSpread
+      );
 
       for (let i = 0; i < count; i += 1) {
         const idx = Math.floor(((i + 0.65) / count) * n) % n;
@@ -1631,9 +1695,10 @@
       });
     }
 
-    updateObstacles(obstacles, time) {
+    updateObstacles(obstacles, time, speedMult = 1.0) {
       const n = this.points.length;
       const sweepAmplitude = this.roadHalfWidth - 36;
+      const effectiveTime = time * speedMult;
 
       for (let i = 0; i < obstacles.length; i += 1) {
         const obs = obstacles[i];
@@ -1650,12 +1715,12 @@
 
         if (obs.type === "sweeper") {
           const pt = this.points[obs.baseIdx];
-          const offset = Math.sin(time * obs.speed + obs.phase) * sweepAmplitude;
+          const offset = Math.sin(effectiveTime * obs.speed + obs.phase) * sweepAmplitude;
           obs.x = pt.x + pt.nx * offset;
           obs.y = pt.y + pt.ny * offset;
           obs.angle = Math.atan2(pt.ty, pt.tx);
         } else {
-          const deltaIdx = Math.sin(time * obs.speed + obs.phase) * obs.span;
+          const deltaIdx = Math.sin(effectiveTime * obs.speed + obs.phase) * obs.span;
           const idxFloat = (obs.baseIdx + deltaIdx + n) % n;
           const idxA = Math.floor(idxFloat);
           const idxB = (idxA + 1) % n;
@@ -1666,7 +1731,7 @@
           const cx = pA.x + (pB.x - pA.x) * frac;
           const cy = pA.y + (pB.y - pA.y) * frac;
           const laneWeave =
-            Math.cos(time * obs.speed * 1.4 + obs.phase) *
+            Math.cos(effectiveTime * obs.speed * 1.4 + obs.phase) *
             (this.roadHalfWidth * 0.45);
           obs.x = cx + pA.nx * laneWeave;
           obs.y = cy + pA.ny * laneWeave;
@@ -1796,7 +1861,7 @@
       return this.wheelPositions;
     }
 
-    update(dt, input, sim, callbacks) {
+    update(dt, input, sim, callbacks, difficulty = DIFFICULTY_PROFILES.normal) {
       const throttle = input.isAccelerating() ? 1 : 0;
       const brake = input.isBraking() ? 1 : 0;
       const steerInput = input.getSteerAxis();
@@ -1832,7 +1897,8 @@
         steerInput *
         steerFactor *
         reverseSign *
-        (initiatingSlide ? 3.45 : 2.85);
+        (initiatingSlide ? 3.45 : 2.85) *
+        difficulty.steerAssistMult;
 
       this.angularVel +=
         (targetTurnRate - this.angularVel) * Math.min(1, 14 * dt);
@@ -1870,7 +1936,8 @@
         forwardSpeed -= (forwardSpeed - maxForwardSpeed) * Math.min(1, 5.5 * dt);
       }
 
-      const lateralGrip = initiatingSlide ? 3.1 : steerInput === 0 ? 11.5 : 10.5;
+      const baseLateralGrip = initiatingSlide ? 3.1 : steerInput === 0 ? 11.5 : 10.5;
+      const lateralGrip = baseLateralGrip * difficulty.gripAssistMult;
       lateralSpeed *= Math.exp(-lateralGrip * dt);
 
       const maxLateral = Math.max(85, Math.abs(forwardSpeed) * 0.68);
@@ -1907,10 +1974,10 @@
         this.driftScoreBuffer = 0;
       }
 
-      this.resolveTrackBoundary(callbacks);
+      this.resolveTrackBoundary(callbacks, difficulty.wallBounceDamping);
     }
 
-    resolveTrackBoundary(callbacks) {
+    resolveTrackBoundary(callbacks, wallDamping = 0.86) {
       const closest = this.track.findClosestPoint(
         this.x,
         this.y,
@@ -1935,8 +2002,8 @@
           const restitution = 0.25;
           this.vx -= (1 + restitution) * outwardVel * outX;
           this.vy -= (1 + restitution) * outwardVel * outY;
-          this.vx *= 0.86;
-          this.vy *= 0.86;
+          this.vx *= wallDamping;
+          this.vy *= wallDamping;
 
           if (outwardVel > 85) {
             this.wallFlash = 1;
@@ -2737,6 +2804,7 @@
         touchBoost: document.getElementById("touch-boost"),
 
         level: document.getElementById("hud-level"),
+        difficultyBadge: document.getElementById("hud-difficulty"),
         objective: document.getElementById("hud-objective"),
         lives: document.getElementById("hud-lives"),
         score: document.getElementById("hud-score"),
@@ -2755,7 +2823,16 @@
         cardGamepad: document.getElementById("hud-card-gamepad"),
 
         menuSelectedLevel: document.getElementById("menu-selected-level"),
+        menuDiffSummary: document.getElementById("menu-difficulty-summary"),
         levelGrid: document.getElementById("level-grid"),
+        diffButtons: [
+          document.getElementById("diff-menu-easy"),
+          document.getElementById("diff-menu-normal"),
+          document.getElementById("diff-menu-hard"),
+          document.getElementById("diff-levels-easy"),
+          document.getElementById("diff-levels-normal"),
+          document.getElementById("diff-levels-hard"),
+        ].filter(Boolean),
 
         btnHudPause: document.getElementById("btn-hud-pause"),
         btnHudLevels: document.getElementById("btn-hud-levels"),
@@ -2854,6 +2931,17 @@
       bindClick("btn-open-levels", () => this.openLevelSelect());
       bindClick("btn-open-settings", () => this.openSettings());
       bindClick("btn-menu-restart", () => this.handlers.onRestartFromLevelOne());
+
+      for (const btn of this.el.diffButtons) {
+        btn.addEventListener("click", (e) => {
+          e.currentTarget.blur();
+          if (this.handlers.onMenuClick) this.handlers.onMenuClick();
+          const diffId = btn.dataset.difficulty;
+          if (diffId && this.handlers.onSelectDifficulty) {
+            this.handlers.onSelectDifficulty(diffId);
+          }
+        });
+      }
 
       bindClick("btn-tutorial-skip", () => this.handlers.onSkipTutorial());
       bindClick("btn-tutorial-restart", () => this.handlers.onStartTutorial());
@@ -3012,6 +3100,22 @@
       }
 
       this.syncAudioControls(settings.muted, settings.masterVolume);
+      this.syncDifficultyUI(settings.difficulty);
+    }
+
+    syncDifficultyUI(difficultyId) {
+      const profile =
+        DIFFICULTY_PROFILES[difficultyId] || DIFFICULTY_PROFILES.normal;
+      for (const btn of this.el.diffButtons) {
+        btn.classList.toggle("is-selected", btn.dataset.difficulty === profile.id);
+      }
+      if (this.el.menuDiffSummary) {
+        this.el.menuDiffSummary.textContent = profile.summary;
+      }
+      if (this.el.difficultyBadge) {
+        this.el.difficultyBadge.textContent = profile.label;
+        this.el.difficultyBadge.dataset.difficulty = profile.id;
+      }
     }
 
     renderLevelCards(selectedIndex) {
@@ -3120,7 +3224,7 @@
       }
     }
 
-    syncState(state, sim, level, tutorialActive = false) {
+    syncState(state, sim, level, tutorialActive = false, maxLives = level.lives) {
       for (const [overlayState, element] of Object.entries(this.el.overlays)) {
         const showThis =
           overlayState === state &&
@@ -3179,20 +3283,20 @@
         this.el.summaryWinScore.textContent = formattedScore;
         this.el.summaryWinTime.textContent = formattedTime;
         this.el.summaryWinCores.textContent = `${sim.energyCollected} / ${level.energyTarget}`;
-        this.el.summaryWinLives.textContent = Number.isFinite(level.lives)
-          ? `${sim.lives} / ${level.lives}`
+        this.el.summaryWinLives.textContent = Number.isFinite(maxLives)
+          ? `${sim.lives} / ${maxLives}`
           : "TRAINING";
       } else if (state === GAME_STATES.GAME_OVER) {
         this.el.gameOverReason.textContent = sim.gameOverReason || "CHASSIS OFFLINE";
         this.el.summaryGoScore.textContent = formattedScore;
         this.el.summaryGoCores.textContent = `${sim.energyCollected} / ${level.energyTarget}`;
         this.el.summaryGoTime.textContent = formattedTime;
-        this.el.summaryGoLives.textContent = Number.isFinite(level.lives)
-          ? `${Math.max(0, sim.lives)} / ${level.lives}`
+        this.el.summaryGoLives.textContent = Number.isFinite(maxLives)
+          ? `${Math.max(0, sim.lives)} / ${maxLives}`
           : "TRAINING";
       }
 
-      this.updateTelemetry(sim, level, tutorialActive);
+      this.updateTelemetry(sim, level, tutorialActive, maxLives);
     }
 
     updateTutorialBanner(stepNum, totalSteps, title, instruction, progressText) {
@@ -3210,7 +3314,7 @@
       }
     }
 
-    updateTelemetry(sim, level, tutorialActive = false) {
+    updateTelemetry(sim, level, tutorialActive = false, maxLives = level.lives) {
       const cache = this._lastTelemetry;
       const objStr = tutorialActive
         ? `STEP ${sim.tutorialStep || 1}/6`
@@ -3226,15 +3330,15 @@
         this.el.score.textContent = scoreStr;
       }
 
-      const livesStr = Number.isFinite(level.lives)
-        ? `${Math.max(0, sim.lives)} / ${level.lives}`
+      const livesStr = Number.isFinite(maxLives)
+        ? `${Math.max(0, sim.lives)} / ${maxLives}`
         : "TRAINING";
       if (cache.lives !== livesStr) {
         cache.lives = livesStr;
         this.el.lives.textContent = livesStr;
       }
 
-      const lowLives = Number.isFinite(level.lives) && sim.lives <= 1;
+      const lowLives = Number.isFinite(maxLives) && sim.lives <= 1;
       if (cache.lowLives !== lowLives) {
         cache.lowLives = lowLives;
         this.el.lives.classList.toggle("hud-value--danger", lowLives);
@@ -3437,6 +3541,7 @@
         onMenu: () => this.goToMenu(),
         onNextLevel: () => this.nextLevel(),
         onHudLevels: () => this.openLevelsFromHud(),
+        onSelectDifficulty: (diffId) => this.setDifficulty(diffId),
         onMenuClick: () => {
           this.audio.unlock();
           this.audio.playMenuClick();
@@ -3490,6 +3595,9 @@
         },
         onResetSettings: () => {
           this.settings.resetDefaults();
+          if (this.stateMachine.is(GAME_STATES.MENU)) {
+            this.configureLevelSession(this.currentLevelIndex, true);
+          }
         },
       });
 
@@ -3542,12 +3650,19 @@
           nextState,
           this.sim,
           this.getCurrentLevel(),
-          this.tutorial.active
+          this.tutorial.active,
+          this.getEffectiveLives(this.getCurrentLevel())
         );
       });
 
       this.configureLevelSession(0, true);
-      this.hud.syncState(this.stateMachine.current, this.sim, this.getCurrentLevel());
+      this.hud.syncState(
+        this.stateMachine.current,
+        this.sim,
+        this.getCurrentLevel(),
+        this.tutorial.active,
+        this.getEffectiveLives(this.getCurrentLevel())
+      );
 
       this.rafId = null;
       this.lastFrameTime = 0;
@@ -3556,6 +3671,33 @@
 
     getCurrentLevel() {
       return LEVELS[this.currentLevelIndex] || LEVELS[0];
+    }
+
+    getDifficultyProfile() {
+      return (
+        DIFFICULTY_PROFILES[this.settings.data.difficulty] ||
+        DIFFICULTY_PROFILES.normal
+      );
+    }
+
+    getEffectiveTimeLimit(level) {
+      if (level.timerMode !== "countdown") return 0;
+      const diff = this.getDifficultyProfile();
+      return Math.max(20, level.timeLimit + diff.timeBonusSec);
+    }
+
+    getEffectiveLives(level) {
+      if (!Number.isFinite(level.lives)) return Infinity;
+      const diff = this.getDifficultyProfile();
+      return Math.max(1, level.lives + diff.livesOffset);
+    }
+
+    setDifficulty(diffId) {
+      if (!(diffId in DIFFICULTY_PROFILES)) return;
+      this.settings.update({ difficulty: diffId });
+      if (this.stateMachine.is(GAME_STATES.MENU)) {
+        this.configureLevelSession(this.currentLevelIndex, true);
+      }
     }
 
     getActiveTrack() {
@@ -3581,7 +3723,8 @@
           GAME_STATES.PLAYING,
           this.sim,
           this.getCurrentLevel(),
-          this.tutorial.active
+          this.tutorial.active,
+          this.getEffectiveLives(this.getCurrentLevel())
         );
       }
     }
@@ -3595,6 +3738,8 @@
       this.currentLevelIndex = levelIndex;
       const level = this.getCurrentLevel();
       const track = this.getActiveTrack();
+      const diff = this.getDifficultyProfile();
+      const maxLives = this.getEffectiveLives(level);
 
       this.renderer.setTrack(track);
       this.car.reset(track);
@@ -3604,19 +3749,23 @@
         this.sim.score = 0;
       }
       this.sim.elapsedTime = 0;
-      this.sim.timeRemaining = level.timeLimit;
+      this.sim.timeRemaining = this.getEffectiveTimeLimit(level);
       this.sim.boostEnergy = 50;
       this.sim.energyCollected = 0;
-      this.sim.lives = level.lives;
+      this.sim.lives = maxLives;
       this.sim.gameOverReason = "";
       this.sim.bannerTimer = 2.6;
       this.sim.screenShake = 0;
       this.sim.collisionFlash = 0;
 
-      this.sim.collectibles = track.createEnergyCollectibles();
+      this.sim.collectibles = track.createEnergyCollectibles(diff);
       this.sim.obstacles = track.createObstacles();
       if (level.hasObstacles) {
-        track.updateObstacles(this.sim.obstacles, this.sim.visualTime);
+        track.updateObstacles(
+          this.sim.obstacles,
+          this.sim.visualTime,
+          diff.obstacleSpeedMult
+        );
       }
       this.sim.tireMarks.length = 0;
       this.sim.particles.length = 0;
@@ -3624,7 +3773,8 @@
       this.sim.popups.length = 0;
 
       this.hud.setSelectedLevel(level);
-      this.hud.updateTelemetry(this.sim, level, this.tutorial.active);
+      this.hud.syncDifficultyUI(diff.id);
+      this.hud.updateTelemetry(this.sim, level, this.tutorial.active, maxLives);
     }
 
     resetTutorialState() {
@@ -4028,6 +4178,8 @@
       const state = this.stateMachine.current;
       const level = this.getCurrentLevel();
       const track = this.getActiveTrack();
+      const diff = this.getDifficultyProfile();
+      const maxLives = this.getEffectiveLives(level);
 
       this.hud.tickPulses(dt);
       this.sim.screenShake = Math.max(0, this.sim.screenShake - dt * 1.4);
@@ -4036,7 +4188,11 @@
       if (state === GAME_STATES.MENU) {
         this.sim.visualTime += dt;
         if (level.hasObstacles) {
-          track.updateObstacles(this.sim.obstacles, this.sim.visualTime);
+          track.updateObstacles(
+            this.sim.obstacles,
+            this.sim.visualTime,
+            diff.obstacleSpeedMult
+          );
         }
         this.audio.update(dt, state, this.car, this.input);
         return;
@@ -4055,25 +4211,26 @@
         this.sim.timeRemaining = Math.max(0, this.sim.timeRemaining - dt);
         if (this.sim.timeRemaining <= 0) {
           this.sim.gameOverReason = "COUNTDOWN EXPIRED";
-          this.hud.updateTelemetry(this.sim, level);
+          this.hud.updateTelemetry(this.sim, level, this.tutorial.active, maxLives);
           this.stateMachine.transition(GAME_STATES.GAME_OVER);
           return;
         }
       }
 
-      this.car.update(dt, this.input, this.sim, this.carCallbacks);
+      this.car.update(dt, this.input, this.sim, this.carCallbacks, diff);
 
       if (level.hasObstacles || (this.tutorial.active && this.sim.obstacles.length > 0)) {
-        track.updateObstacles(this.sim.obstacles, this.sim.visualTime);
-        if (this.resolveObstacleCollisions(level)) {
+        const obsSpeed = this.tutorial.active ? 1.0 : diff.obstacleSpeedMult;
+        track.updateObstacles(this.sim.obstacles, this.sim.visualTime, obsSpeed);
+        if (this.resolveObstacleCollisions(level, maxLives)) {
           return;
         }
-        this.car.resolveTrackBoundary(this.carCallbacks);
+        this.car.resolveTrackBoundary(this.carCallbacks, diff.wallBounceDamping);
       }
 
       this.updateDriftTrails();
       this.updateBoostParticles();
-      this.updateCollectibles(dt, level);
+      this.updateCollectibles(dt, level, diff);
       this.updateEffects(dt);
 
       if (this.tutorial.active) {
@@ -4081,10 +4238,10 @@
       }
 
       this.audio.update(dt, this.stateMachine.current, this.car, this.input);
-      this.hud.updateTelemetry(this.sim, level, this.tutorial.active);
+      this.hud.updateTelemetry(this.sim, level, this.tutorial.active, maxLives);
     }
 
-    resolveObstacleCollisions(level) {
+    resolveObstacleCollisions(level, maxLives = level.lives) {
       const obstacles = this.sim.obstacles;
       for (let i = 0; i < obstacles.length; i += 1) {
         const obs = obstacles[i];
@@ -4178,7 +4335,7 @@
 
             if (this.sim.lives <= 0) {
               this.sim.gameOverReason = "ALL LIVES LOST";
-              this.hud.updateTelemetry(this.sim, level);
+              this.hud.updateTelemetry(this.sim, level, this.tutorial.active, maxLives);
               this.stateMachine.transition(GAME_STATES.GAME_OVER);
               return true;
             }
@@ -4257,8 +4414,8 @@
       }
     }
 
-    updateCollectibles(dt, level) {
-      const hitRadius = this.car.radius + 8;
+    updateCollectibles(dt, level, diff = DIFFICULTY_PROFILES.normal) {
+      const hitRadius = this.car.radius + diff.pickupMargin;
       for (let i = 0; i < this.sim.collectibles.length; i += 1) {
         const orb = this.sim.collectibles[i];
         if (!orb.active) {
@@ -4274,9 +4431,12 @@
         const rSum = hitRadius + orb.radius;
         if (dx * dx + dy * dy <= rSum * rSum) {
           orb.active = false;
-          orb.respawnTimer = level.orbRespawnTime;
+          orb.respawnTimer = level.orbRespawnTime * diff.orbRespawnMult;
 
-          this.sim.boostEnergy = Math.min(100, this.sim.boostEnergy + 25);
+          this.sim.boostEnergy = Math.min(
+            100,
+            this.sim.boostEnergy + diff.orbBoostAmount
+          );
           this.sim.energyCollected += 1;
           this.sim.score += 150;
           if (this.tutorial.active && this.tutorial.stepIndex === 4) {
@@ -4292,7 +4452,7 @@
             orb.x,
             orb.y,
             this.tutorial.active
-              ? `+25% BOOST  +150`
+              ? `+${diff.orbBoostAmount}% BOOST  +150`
               : `CORE ${this.sim.energyCollected}/${level.energyTarget}  +150`,
             "0, 245, 255"
           );
