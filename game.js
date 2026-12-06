@@ -3949,6 +3949,16 @@
       return this.visualSettings.vfxIntensity * q.glowMult;
     }
 
+    isInViewport(x, y, margin = 120) {
+      const z = Math.max(0.25, this.camera.zoom || 1);
+      const halfW = (this.width * 0.5) / z + margin;
+      const halfH = (this.height * 0.5) / z + margin;
+      return (
+        Math.abs(x - this.camera.x) <= halfW &&
+        Math.abs(y - this.camera.y) <= halfH
+      );
+    }
+
     bindResize() {
       if (typeof ResizeObserver !== "undefined") {
         this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -4415,6 +4425,7 @@
       ctx.save();
       for (let i = 0; i < panels.length; i += 1) {
         const p = panels[i];
+        if (!this.isInViewport(p.x, p.y, 120)) continue;
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
@@ -4474,6 +4485,7 @@
       ctx.save();
       for (let i = 0; i < buildings.length; i += 1) {
         const b = buildings[i];
+        if (!this.isInViewport(b.x, b.y, 190)) continue;
         const hw = b.w * 0.5;
         const hh = b.h * 0.5;
 
@@ -4605,6 +4617,7 @@
       ctx.save();
       for (let i = 0; i < holos.length; i += 1) {
         const h = holos[i];
+        if (!this.isInViewport(h.x, h.y, 110)) continue;
         const bob = Math.sin(time * 2.6 + h.phase) * 3.5;
         const alpha = (0.45 + 0.2 * Math.sin(time * 4.0 + h.phase)) * Math.max(0.35, vfxScale);
 
@@ -4688,6 +4701,7 @@
       ctx.save();
       for (let i = 0; i < ads.length; i += 1) {
         const ad = ads[i];
+        if (!this.isInViewport(ad.x, ad.y, 140)) continue;
         const flicker = this.visualSettings.reducedMotion
           ? 1
           : Math.sin(time * 11 + ad.phase) > -0.92
@@ -4928,6 +4942,7 @@
 
     drawObstacles(ctx, obstacles, time) {
       if (!obstacles || obstacles.length === 0) return;
+      const glowMult = this.getGlowMultiplier();
 
       ctx.save();
       for (let i = 0; i < obstacles.length; i += 1) {
@@ -4956,12 +4971,13 @@
         ctx.fill();
 
         ctx.shadowColor = "#ff1e7a";
-        ctx.shadowBlur = 14;
+        ctx.shadowBlur = 14 * glowMult;
         ctx.fillStyle = "#26081a";
         ctx.strokeStyle = "#ff2a85";
         ctx.lineWidth = 2.2;
         ctx.fillRect(-obs.halfW, -obs.halfH, obs.halfW * 2, obs.halfH * 2);
         ctx.strokeRect(-obs.halfW, -obs.halfH, obs.halfW * 2, obs.halfH * 2);
+        ctx.shadowBlur = 0;
 
         ctx.fillStyle = `rgba(255, 110, 190, ${pulse.toFixed(3)})`;
         ctx.fillRect(-obs.halfW + 5, -3, obs.halfW * 2 - 10, 6);
@@ -7515,6 +7531,17 @@
         tracksideAnchor: { x: 0, y: 0, initialized: false },
         activeHighlight: null,
       };
+      this._replayPoseScratch = {
+        active: false,
+        finished: false,
+        x: 0,
+        y: 0,
+        angle: 0,
+        speed: 0,
+        isDrifting: false,
+        isBoosting: false,
+        isBraking: false,
+      };
 
       this.sim = {
         score: 0,
@@ -8693,17 +8720,9 @@
     sampleReplayPose(t) {
       const rep = this.replayState.data;
       if (!rep) return;
-      const pose = {
-        active: false,
-        finished: false,
-        x: 0,
-        y: 0,
-        angle: 0,
-        speed: 0,
-        isDrifting: false,
-        isBoosting: false,
-        isBraking: false,
-      };
+      const pose = this._replayPoseScratch;
+      pose.active = false;
+      pose.finished = false;
       this.replayState.cursor = ReplayManager.sampleFrame(
         rep.frames,
         t,
@@ -8992,6 +9011,17 @@
 
     spawnRing(x, y, rgb, maxRadius) {
       if (this.renderer.getEffectiveVfx() <= 0.04) return;
+      if (this.sim.rings.length >= 24) {
+        const reused = this.sim.rings.shift();
+        reused.x = x;
+        reused.y = y;
+        reused.rgb = rgb;
+        reused.radius = 10;
+        reused.maxRadius = maxRadius;
+        reused.alpha = 0.95;
+        this.sim.rings.push(reused);
+        return;
+      }
       this.sim.rings.push({
         x,
         y,
@@ -9003,6 +9033,18 @@
     }
 
     spawnPopup(x, y, text, rgb) {
+      if (this.sim.popups.length >= 20) {
+        const reused = this.sim.popups.shift();
+        reused.x = x;
+        reused.y = y - 18;
+        reused.text = text;
+        reused.rgb = rgb;
+        reused.life = 0.95;
+        reused.maxLife = 0.95;
+        reused.alpha = 1;
+        this.sim.popups.push(reused);
+        return;
+      }
       this.sim.popups.push({
         x,
         y: y - 18,
@@ -10076,17 +10118,9 @@
     sampleReplayPose(t) {
       const rep = this.replayState.data;
       if (!rep) return;
-      const pose = {
-        active: false,
-        finished: false,
-        x: 0,
-        y: 0,
-        angle: 0,
-        speed: 0,
-        isDrifting: false,
-        isBoosting: false,
-        isBraking: false,
-      };
+      const pose = this._replayPoseScratch;
+      pose.active = false;
+      pose.finished = false;
       this.replayState.cursor = ReplayManager.sampleFrame(
         rep.frames,
         t,

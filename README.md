@@ -8,7 +8,7 @@ The application consists strictly of three source files plus documentation:
 
 - `index.html` — Responsive game interface, telemetry HUD, title screen, level selection modal, and game-state overlays.
 - `style.css` — Full-screen dark futuristic neon theme with cyan (`#00f5ff`), electric blue (`#0088ff`), purple (`#9d4edd`), and magenta (`#ff00cc`) accents.
-- `game.js` — Modular 2D game engine featuring a `requestAnimationFrame` delta-time loop, spline track geometry, drift physics, collision detection, particle effects, and state machine (`MENU`, `PLAYING`, `PAUSED`, `LEVEL_COMPLETE`, `WIN`, `GAME_OVER`).
+- `game.js` — Modular 2D game engine featuring a `requestAnimationFrame` delta-time loop, spline track geometry, drift physics, collision detection, particle effects, and state machine (`MENU`, `PLAYING`, `PAUSED`, `LEVEL_COMPLETE`, `WIN`, `GAME_OVER`, `REPLAY`).
 
 ## Controls
 
@@ -193,7 +193,7 @@ Upgrades visual polish while preserving **NEON DRIFT**'s cyan/magenta palette an
 
 - **Drifting**: High-speed cornering or brake-assisted turns lower lateral grip for controlled arcade slides, leaving neon tire marks, sparks, and earning continuous drift points.
 - **Boost Energy Cores**: Each collected core restores boost energy (`+25%` on Normal) and awards `+150` points.
-- **Completion Bonuses**: Clearing each sector awards progressive base bonuses (`+400` L1, `+600` L2, `+800` L3, `+1000` L4) plus remaining-time (`×20/s`) and remaining-lives (`×150/life`) bonuses.
+- **Completion Bonuses**: Clearing each sector awards progressive base bonuses (`+400` L1, `+550` L2, `+700` L3 plus `×10/s` remaining countdown time; `+800` on L4 plus `×15/s` remaining time and `×200/life` remaining).
 
 ## Running Locally
 
