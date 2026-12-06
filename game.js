@@ -129,6 +129,549 @@
   }
 
   /**
+   * Procedural Web Audio API synthesizer generating dynamic engine hum,
+   * throttle/brake response, drift tire screech, nitro boost, collisions,
+   * energy core chimes, and UI interaction cues without external assets.
+   */
+  class ProceduralAudioEngine {
+    constructor() {
+      this.ctx = null;
+      this.initialized = false;
+      this.muted = false;
+      this.volume = 0.7;
+      this.prevBoosting = false;
+      this.prevThrottle = false;
+      this.wallHitCooldown = 0;
+
+      this.nodes = {
+        masterGain: null,
+        driveBusGain: null,
+        sfxGain: null,
+        engineOscMain: null,
+        engineOscSub: null,
+        engineFilter: null,
+        engineGain: null,
+        brakeFilter: null,
+        brakeGain: null,
+        driftFilter: null,
+        driftGain: null,
+        boostOsc: null,
+        boostFilter: null,
+        boostGain: null,
+        noiseBuffer: null,
+      };
+
+      this.loadPreferences();
+      this.bindUnlockListeners();
+    }
+
+    loadPreferences() {
+      try {
+        if (typeof localStorage !== "undefined") {
+          const savedMute = localStorage.getItem("neonDriftAudioMuted");
+          const savedVol = localStorage.getItem("neonDriftAudioVolume");
+          if (savedMute !== null) {
+            this.muted = savedMute === "true";
+          }
+          if (savedVol !== null) {
+            const parsed = Number(savedVol);
+            if (!Number.isNaN(parsed)) {
+              this.volume = clamp(parsed, 0, 1);
+            }
+          }
+        }
+      } catch (_) {
+        // Ignore storage restrictions
+      }
+    }
+
+    savePreferences() {
+      try {
+        if (typeof localStorage !== "undefined") {
+          localStorage.setItem("neonDriftAudioMuted", String(this.muted));
+          localStorage.setItem("neonDriftAudioVolume", String(this.volume));
+        }
+      } catch (_) {
+        // Ignore storage restrictions
+      }
+    }
+
+    bindUnlockListeners() {
+      const unlockHandler = () => this.unlock();
+      window.addEventListener("pointerdown", unlockHandler);
+      window.addEventListener("keydown", unlockHandler);
+      if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden) {
+            this.silenceDriveBus();
+          }
+        });
+      }
+    }
+
+    unlock() {
+      if (!this.ctx) {
+        const AudioCtx =
+          typeof window !== "undefined"
+            ? window.AudioContext || window.webkitAudioContext
+            : null;
+        if (!AudioCtx) {
+          return false;
+        }
+        try {
+          this.ctx = new AudioCtx();
+          this.buildAudioGraph();
+        } catch (_) {
+          this.ctx = null;
+          return false;
+        }
+      }
+
+      if (this.ctx && this.ctx.state === "suspended" && typeof this.ctx.resume === "function") {
+        try {
+          const p = this.ctx.resume();
+          if (p && typeof p.catch === "function") {
+            p.catch(() => {});
+          }
+        } catch (_) {
+          // Ignore resume block
+        }
+      }
+      return Boolean(this.ctx);
+    }
+
+    createNoiseBuffer(ctx) {
+      const length = Math.floor(ctx.sampleRate * 1.5);
+      const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      let lastOut = 0;
+      for (let i = 0; i < length; i += 1) {
+        const white = Math.random() * 2 - 1;
+        lastOut = (lastOut + 0.06 * white) / 1.06;
+        data[i] = white * 0.55 + lastOut * 1.4;
+      }
+      return buffer;
+    }
+
+    buildAudioGraph() {
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+
+      const masterGain = ctx.createGain();
+      masterGain.gain.setValueAtTime(this.muted ? 0 : this.volume, now);
+      masterGain.connect(ctx.destination);
+
+      const driveBusGain = ctx.createGain();
+      driveBusGain.gain.setValueAtTime(0, now);
+      driveBusGain.connect(masterGain);
+
+      const sfxGain = ctx.createGain();
+      sfxGain.gain.setValueAtTime(0.85, now);
+      sfxGain.connect(masterGain);
+
+      // Engine dual-oscillator synth
+      const engineFilter = ctx.createBiquadFilter();
+      engineFilter.type = "lowpass";
+      engineFilter.frequency.setValueAtTime(220, now);
+      engineFilter.Q.setValueAtTime(2.4, now);
+
+      const engineGain = ctx.createGain();
+      engineGain.gain.setValueAtTime(0.08, now);
+      engineFilter.connect(engineGain);
+      engineGain.connect(driveBusGain);
+
+      const engineOscMain = ctx.createOscillator();
+      engineOscMain.type = "sawtooth";
+      engineOscMain.frequency.setValueAtTime(52, now);
+      engineOscMain.connect(engineFilter);
+      engineOscMain.start(now);
+
+      const engineOscSub = ctx.createOscillator();
+      engineOscSub.type = "triangle";
+      engineOscSub.frequency.setValueAtTime(26, now);
+      engineOscSub.connect(engineFilter);
+      engineOscSub.start(now);
+
+      const noiseBuffer = this.createNoiseBuffer(ctx);
+
+      // Drift tire screech / plasma slide loop
+      const driftSource = ctx.createBufferSource();
+      driftSource.buffer = noiseBuffer;
+      driftSource.loop = true;
+
+      const driftFilter = ctx.createBiquadFilter();
+      driftFilter.type = "bandpass";
+      driftFilter.frequency.setValueAtTime(1050, now);
+      driftFilter.Q.setValueAtTime(3.2, now);
+
+      const driftGain = ctx.createGain();
+      driftGain.gain.setValueAtTime(0, now);
+      driftSource.connect(driftFilter);
+      driftFilter.connect(driftGain);
+      driftGain.connect(driveBusGain);
+      driftSource.start(now);
+
+      // Regenerative braking feedback loop
+      const brakeSource = ctx.createBufferSource();
+      brakeSource.buffer = noiseBuffer;
+      brakeSource.loop = true;
+
+      const brakeFilter = ctx.createBiquadFilter();
+      brakeFilter.type = "bandpass";
+      brakeFilter.frequency.setValueAtTime(460, now);
+      brakeFilter.Q.setValueAtTime(4.5, now);
+
+      const brakeGain = ctx.createGain();
+      brakeGain.gain.setValueAtTime(0, now);
+      brakeSource.connect(brakeFilter);
+      brakeFilter.connect(brakeGain);
+      brakeGain.connect(driveBusGain);
+      brakeSource.start(now);
+
+      // Continuous nitro boost turbine loop
+      const boostFilter = ctx.createBiquadFilter();
+      boostFilter.type = "bandpass";
+      boostFilter.frequency.setValueAtTime(520, now);
+      boostFilter.Q.setValueAtTime(1.8, now);
+
+      const boostGain = ctx.createGain();
+      boostGain.gain.setValueAtTime(0, now);
+      boostFilter.connect(boostGain);
+      boostGain.connect(driveBusGain);
+
+      const boostOsc = ctx.createOscillator();
+      boostOsc.type = "sawtooth";
+      boostOsc.frequency.setValueAtTime(130, now);
+      boostOsc.connect(boostFilter);
+      boostOsc.start(now);
+
+      this.nodes = {
+        masterGain,
+        driveBusGain,
+        sfxGain,
+        engineOscMain,
+        engineOscSub,
+        engineFilter,
+        engineGain,
+        brakeFilter,
+        brakeGain,
+        driftFilter,
+        driftGain,
+        boostOsc,
+        boostFilter,
+        boostGain,
+        noiseBuffer,
+      };
+      this.initialized = true;
+    }
+
+    syncMasterGain() {
+      if (!this.initialized || !this.ctx || !this.nodes.masterGain) return;
+      const target = this.muted ? 0 : this.volume;
+      this.nodes.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.02);
+    }
+
+    setMuted(muted) {
+      this.muted = Boolean(muted);
+      this.savePreferences();
+      this.syncMasterGain();
+      return this.muted;
+    }
+
+    toggleMute() {
+      this.unlock();
+      return this.setMuted(!this.muted);
+    }
+
+    setVolume(vol) {
+      this.unlock();
+      this.volume = clamp(Number(vol), 0, 1);
+      if (this.volume > 0 && this.muted) {
+        this.muted = false;
+      }
+      this.savePreferences();
+      this.syncMasterGain();
+      return this.volume;
+    }
+
+    silenceDriveBus() {
+      this.prevBoosting = false;
+      this.prevThrottle = false;
+      if (!this.initialized || !this.ctx || !this.nodes.driveBusGain) return;
+      this.nodes.driveBusGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.03);
+    }
+
+    update(dt, state, car, input) {
+      this.wallHitCooldown = Math.max(0, this.wallHitCooldown - dt);
+      if (!this.initialized || !this.ctx) return;
+
+      const isPlaying =
+        state === GAME_STATES.PLAYING &&
+        !(typeof document !== "undefined" && document.hidden);
+      const now = this.ctx.currentTime;
+
+      if (!isPlaying) {
+        this.nodes.driveBusGain.gain.setTargetAtTime(0, now, 0.04);
+        this.prevBoosting = false;
+        this.prevThrottle = false;
+        return;
+      }
+
+      this.nodes.driveBusGain.gain.setTargetAtTime(1, now, 0.04);
+
+      const speedNorm = clamp(car.speed / 790, 0, 1);
+      const throttle = input.isAccelerating();
+      const braking = car.isBraking && car.speed > 45;
+
+      // Engine frequency & filter scaled by speed, throttle, and boost
+      const mainFreq = 48 + speedNorm * 145 + (car.isBoosting ? 34 : 0);
+      const cutoff =
+        190 + speedNorm * 820 + (throttle ? 240 : 0) + (car.isBoosting ? 460 : 0);
+      const engGain = 0.07 + speedNorm * 0.06 + (throttle ? 0.03 : 0);
+
+      this.nodes.engineOscMain.frequency.setTargetAtTime(mainFreq, now, 0.04);
+      this.nodes.engineOscSub.frequency.setTargetAtTime(mainFreq * 0.5, now, 0.04);
+      this.nodes.engineFilter.frequency.setTargetAtTime(cutoff, now, 0.05);
+      this.nodes.engineGain.gain.setTargetAtTime(engGain, now, 0.05);
+
+      if (throttle && !this.prevThrottle && car.speed < 240) {
+        this.playThrottleKick();
+      }
+      this.prevThrottle = throttle;
+
+      // Brake feedback
+      const brakeLevel = braking ? clamp(car.speed / 540, 0.25, 1) * 0.09 : 0;
+      const brakeFreq = 260 + speedNorm * 420;
+      this.nodes.brakeFilter.frequency.setTargetAtTime(brakeFreq, now, 0.04);
+      this.nodes.brakeGain.gain.setTargetAtTime(brakeLevel, now, 0.04);
+
+      // Drift tire screech
+      const driftLevel = car.isDrifting ? 0.06 + car.driftIntensity * 0.14 : 0;
+      const driftFreq = 920 + car.driftIntensity * 950;
+      this.nodes.driftFilter.frequency.setTargetAtTime(driftFreq, now, 0.04);
+      this.nodes.driftGain.gain.setTargetAtTime(driftLevel, now, 0.04);
+
+      // Nitro activation & boost loop
+      if (car.isBoosting && !this.prevBoosting) {
+        this.playNitroActivate();
+      }
+      this.prevBoosting = car.isBoosting;
+
+      const boostLevel = car.isBoosting ? 0.14 : 0;
+      const boostFreq = 120 + speedNorm * 110;
+      this.nodes.boostOsc.frequency.setTargetAtTime(boostFreq, now, 0.04);
+      this.nodes.boostFilter.frequency.setTargetAtTime(460 + speedNorm * 650, now, 0.05);
+      this.nodes.boostGain.gain.setTargetAtTime(boostLevel, now, 0.04);
+    }
+
+    canPlaySfx() {
+      return Boolean(this.initialized && this.ctx && !this.muted && this.volume > 0);
+    }
+
+    playThrottleKick() {
+      if (!this.canPlaySfx()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(95, now);
+      osc.frequency.exponentialRampToValueAtTime(165, now + 0.09);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      osc.connect(gain);
+      gain.connect(this.nodes.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.11);
+    }
+
+    playNitroActivate() {
+      if (!this.canPlaySfx()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(140, now);
+      osc.frequency.exponentialRampToValueAtTime(520, now + 0.22);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      osc.connect(gain);
+      gain.connect(this.nodes.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.26);
+
+      if (this.nodes.noiseBuffer) {
+        const src = ctx.createBufferSource();
+        src.buffer = this.nodes.noiseBuffer;
+        const filter = ctx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.setValueAtTime(750, now);
+        filter.frequency.exponentialRampToValueAtTime(2200, now + 0.22);
+        const nGain = ctx.createGain();
+        nGain.gain.setValueAtTime(0.16, now);
+        nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+        src.connect(filter);
+        filter.connect(nGain);
+        nGain.connect(this.nodes.sfxGain);
+        src.start(now);
+        src.stop(now + 0.25);
+      }
+    }
+
+    playCorePickup() {
+      if (!this.canPlaySfx()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const notes = [587.33, 880, 1174.66];
+      for (let i = 0; i < notes.length; i += 1) {
+        const t = now + i * 0.045;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(notes[i], t);
+        gain.gain.setValueAtTime(0.12, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+        osc.connect(gain);
+        gain.connect(this.nodes.sfxGain);
+        osc.start(t);
+        osc.stop(t + 0.13);
+      }
+    }
+
+    playWallHit() {
+      if (!this.canPlaySfx() || this.wallHitCooldown > 0) return;
+      this.wallHitCooldown = 0.14;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(145, now);
+      osc.frequency.exponentialRampToValueAtTime(48, now + 0.1);
+      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      osc.connect(gain);
+      gain.connect(this.nodes.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    }
+
+    playBlockerHit() {
+      if (!this.canPlaySfx()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(210, now);
+      osc.frequency.exponentialRampToValueAtTime(38, now + 0.28);
+      gain.gain.setValueAtTime(0.22, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      osc.connect(gain);
+      gain.connect(this.nodes.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.31);
+
+      if (this.nodes.noiseBuffer) {
+        const src = ctx.createBufferSource();
+        src.buffer = this.nodes.noiseBuffer;
+        const filter = ctx.createBiquadFilter();
+        filter.type = "lowpass";
+        filter.frequency.setValueAtTime(950, now);
+        const nGain = ctx.createGain();
+        nGain.gain.setValueAtTime(0.2, now);
+        nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        src.connect(filter);
+        filter.connect(nGain);
+        nGain.connect(this.nodes.sfxGain);
+        src.start(now);
+        src.stop(now + 0.22);
+      }
+    }
+
+    playMenuClick() {
+      if (!this.canPlaySfx()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(640, now);
+      osc.frequency.exponentialRampToValueAtTime(920, now + 0.045);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+      osc.connect(gain);
+      gain.connect(this.nodes.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.06);
+    }
+
+    playLevelComplete() {
+      if (!this.canPlaySfx()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      for (let i = 0; i < notes.length; i += 1) {
+        const t = now + i * 0.08;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(notes[i], t);
+        gain.gain.setValueAtTime(0.13, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+        osc.connect(gain);
+        gain.connect(this.nodes.sfxGain);
+        osc.start(t);
+        osc.stop(t + 0.24);
+      }
+    }
+
+    playWin() {
+      if (!this.canPlaySfx()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+      for (let i = 0; i < notes.length; i += 1) {
+        const t = now + i * 0.075;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(notes[i], t);
+        gain.gain.setValueAtTime(0.14, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+        osc.connect(gain);
+        gain.connect(this.nodes.sfxGain);
+        osc.start(t);
+        osc.stop(t + 0.3);
+      }
+    }
+
+    playGameOver() {
+      if (!this.canPlaySfx()) return;
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const notes = [330, 261.63, 196, 130.81];
+      for (let i = 0; i < notes.length; i += 1) {
+        const t = now + i * 0.1;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(notes[i], t);
+        gain.gain.setValueAtTime(0.1, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+        osc.connect(gain);
+        gain.connect(this.nodes.sfxGain);
+        osc.start(t);
+        osc.stop(t + 0.24);
+      }
+    }
+  }
+
+  /**
    * Tracks keyboard, multi-touch Pointer Events, and Gamepad API inputs
    * for driving, drifting, boosting, and quick actions without mutual interference.
    */
@@ -161,6 +704,7 @@
       this.onRestart = null;
       this.onCloseModal = null;
       this.onTouchDetected = null;
+      this.onMuteToggle = null;
 
       window.addEventListener("keydown", (e) => this.handleKeyDown(e));
       window.addEventListener("keyup", (e) => this.handleKeyUp(e));
@@ -458,6 +1002,12 @@
         if (code === "KeyR") {
           if (this.onRestart) {
             this.onRestart();
+          }
+          return;
+        }
+        if (code === "KeyM") {
+          if (this.onMuteToggle) {
+            this.onMuteToggle();
           }
           return;
         }
@@ -1857,6 +2407,8 @@
         btnHudPause: document.getElementById("btn-hud-pause"),
         btnHudLevels: document.getElementById("btn-hud-levels"),
         btnHudRestart: document.getElementById("btn-hud-restart"),
+        btnHudMute: document.getElementById("btn-hud-mute"),
+        sliderVolume: document.getElementById("hud-volume"),
 
         summaryLcStatus: document.getElementById("summary-lc-status"),
         summaryLcSubtitle: document.getElementById("summary-lc-subtitle"),
@@ -1895,10 +2447,25 @@
         if (node) {
           node.addEventListener("click", (e) => {
             e.currentTarget.blur();
+            if (this.handlers.onMenuClick) {
+              this.handlers.onMenuClick();
+            }
             fn();
           });
         }
       };
+
+      if (this.el.btnHudMute) {
+        this.el.btnHudMute.addEventListener("click", (e) => {
+          e.currentTarget.blur();
+          this.handlers.onToggleMute();
+        });
+      }
+      if (this.el.sliderVolume) {
+        this.el.sliderVolume.addEventListener("input", (e) => {
+          this.handlers.onVolumeChange(Number(e.currentTarget.value) / 100);
+        });
+      }
 
       bindClick("btn-start-game", () => this.handlers.onStart());
       bindClick("btn-open-levels", () => this.openLevelSelect());
@@ -1954,6 +2521,9 @@
 
         card.addEventListener("click", (e) => {
           e.currentTarget.blur();
+          if (this.handlers.onMenuClick) {
+            this.handlers.onMenuClick();
+          }
           this.highlightLevelCard(level.index);
           this.handlers.onPreviewLevelInMenu(level.index);
         });
@@ -2175,6 +2745,17 @@
       }
     }
 
+    syncAudioControls(muted, volume) {
+      if (this.el.btnHudMute) {
+        this.el.btnHudMute.textContent = muted ? "Muted" : "Sound On";
+        this.el.btnHudMute.classList.toggle("btn--muted", muted);
+        this.el.btnHudMute.setAttribute("aria-pressed", String(muted));
+      }
+      if (this.el.sliderVolume) {
+        this.el.sliderVolume.value = String(Math.round(volume * 100));
+      }
+    }
+
     formatScore(score) {
       return String(Math.max(0, Math.floor(score))).padStart(6, "0");
     }
@@ -2206,6 +2787,7 @@
       this.tracks = LEVELS.map((lvl) => new NeonTrack(lvl));
       this.car = new NeonCar(this.getActiveTrack());
       this.input = new InputController();
+      this.audio = new ProceduralAudioEngine();
 
       this.sim = {
         score: 0,
@@ -2237,6 +2819,7 @@
       this.carCallbacks = {
         onWallImpact: (ix, iy) => {
           this.sim.screenShake = Math.max(this.sim.screenShake, 0.14);
+          this.audio.playWallHit();
           for (let i = 0; i < 8; i += 1) {
             const ang = Math.random() * Math.PI * 2;
             const spd = 60 + Math.random() * 140;
@@ -2280,7 +2863,26 @@
         onMenu: () => this.goToMenu(),
         onNextLevel: () => this.nextLevel(),
         onHudLevels: () => this.openLevelsFromHud(),
+        onMenuClick: () => {
+          this.audio.unlock();
+          this.audio.playMenuClick();
+        },
+        onToggleMute: () => {
+          this.audio.toggleMute();
+          this.hud.syncAudioControls(this.audio.muted, this.audio.volume);
+        },
+        onVolumeChange: (vol) => {
+          this.audio.setVolume(vol);
+          this.hud.syncAudioControls(this.audio.muted, this.audio.volume);
+        },
       });
+
+      this.hud.syncAudioControls(this.audio.muted, this.audio.volume);
+
+      this.input.onMuteToggle = () => {
+        this.audio.toggleMute();
+        this.hud.syncAudioControls(this.audio.muted, this.audio.volume);
+      };
 
       this.input.onCloseModal = () => {
         if (this.hud.levelsOpen) {
@@ -2306,6 +2908,14 @@
       this.stateMachine.subscribe((nextState) => {
         if (nextState !== GAME_STATES.PLAYING) {
           this.input.clear();
+          this.audio.silenceDriveBus();
+        }
+        if (nextState === GAME_STATES.LEVEL_COMPLETE) {
+          this.audio.playLevelComplete();
+        } else if (nextState === GAME_STATES.WIN) {
+          this.audio.playWin();
+        } else if (nextState === GAME_STATES.GAME_OVER) {
+          this.audio.playGameOver();
         }
         this.hud.syncState(nextState, this.sim, this.getCurrentLevel());
       });
@@ -2549,10 +3159,12 @@
         if (level.hasObstacles) {
           track.updateObstacles(this.sim.obstacles, this.sim.visualTime);
         }
+        this.audio.update(dt, state, this.car, this.input);
         return;
       }
 
       if (state !== GAME_STATES.PLAYING) {
+        this.audio.update(dt, state, this.car, this.input);
         return;
       }
 
@@ -2585,6 +3197,7 @@
       this.updateCollectibles(dt, level);
       this.updateEffects(dt);
 
+      this.audio.update(dt, this.stateMachine.current, this.car, this.input);
       this.hud.updateTelemetry(this.sim, level);
     }
 
@@ -2645,6 +3258,7 @@
             this.sim.screenShake = 0.42;
             this.sim.collisionFlash = 0.9;
             this.hud.triggerLivesPulse();
+            this.audio.playBlockerHit();
 
             this.spawnRing(this.car.x, this.car.y, "255, 42, 133", 68);
             this.spawnPopup(this.car.x, this.car.y, "BLOCKER HIT  -1 LIFE", "255, 77, 148");
@@ -2769,6 +3383,7 @@
 
           this.hud.triggerBoostPulse();
           this.hud.triggerScorePulse();
+          this.audio.playCorePickup();
 
           this.spawnRing(orb.x, orb.y, "0, 245, 255", 58);
           this.spawnPopup(

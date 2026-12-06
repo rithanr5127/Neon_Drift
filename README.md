@@ -21,6 +21,14 @@ The application consists strictly of three source files plus documentation:
 | `Space` | Activate Boost (when boost energy is available) |
 | `Esc` / `P` | Pause or Resume |
 | `R` | Quick Restart (active level) |
+| `M` | Mute / Unmute Procedural Audio |
+
+### Procedural Audio Engine
+Built purely with the browser **Web Audio API** (zero audio files or external dependencies):
+- Speed-reactive dual-oscillator synth engine + throttle load and regenerative brake feedback
+- Filtered noise drift tire screech, nitro ignition whoosh, and boost turbine loop
+- Procedural SFX for energy core pickups, wall scrapes, blocker impacts, UI clicks, and win/loss cues
+- HUD Mute toggle (`Sound On` / `Muted`) and Volume slider with browser autoplay-restriction handling
 
 ### Mobile Touch Controls
 On touchscreens and mobile/tablet viewports, on-screen Pointer Event controls appear during gameplay:

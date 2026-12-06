@@ -63,6 +63,12 @@
       </div>
 
       <nav class="hud-controls" aria-label="Quick Game Controls">
+        <div class="audio-controls" role="group" aria-label="Audio Controls">
+          <button type="button" class="btn btn--ghost btn--sm" id="btn-hud-mute" title="Mute / Unmute Audio (M)" aria-pressed="false">
+            Sound On
+          </button>
+          <input type="range" class="volume-slider" id="hud-volume" min="0" max="100" value="70" aria-label="Master Volume" title="Master Volume" />
+        </div>
         <button type="button" class="btn btn--ghost" id="btn-hud-pause" title="Pause or Resume (P / Esc)" disabled>
           Pause
         </button>
@@ -151,6 +157,7 @@
             <span><strong>SPACE</strong> BOOST</span>
             <span><strong>ESC</strong> PAUSE</span>
             <span><strong>R</strong> RESTART</span>
+            <span><strong>M</strong> MUTE</span>
             <span><strong>TOUCH</strong> ON-SCREEN CONTROLS</span>
             <span><strong>GAMEPAD</strong> STICK / TRIGGERS / A·B·START</span>
           </footer>
