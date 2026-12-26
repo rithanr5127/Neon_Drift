@@ -2475,6 +2475,37 @@
       }
     }
 
+    playHazardImpact(kind = "blocker") {
+      if (!this.canPlaySfx()) return;
+      if (!kind || kind === "blocker") {
+        this.playBlockerHit();
+        return;
+      }
+      const ctx = this.ctx;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      if (kind === "electric_barrier" || kind === "lightning") {
+        osc.type = "square";
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(95, now + 0.22);
+      } else if (kind === "pulse_gate" || kind === "pulse_drone") {
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(310, now);
+        osc.frequency.exponentialRampToValueAtTime(58, now + 0.26);
+      } else {
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(255, now);
+        osc.frequency.exponentialRampToValueAtTime(44, now + 0.28);
+      }
+      gain.gain.setValueAtTime(0.22, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.29);
+      osc.connect(gain);
+      gain.connect(this.nodes.sfxGain);
+      osc.start(now);
+      osc.stop(now + 0.3);
+    }
+
     playMenuClick() {
       if (!this.canPlaySfx()) return;
       const ctx = this.ctx;
@@ -3456,20 +3487,20 @@
       let configs;
 
       if (this.level.index === 2) {
-        // Level 3 (Pulse Circuit): 9 rhythmic twin-phase chicane sweepers and apex patrols
+        // Level 3 (Pulse Circuit): 9 rhythmic twin-phase pulse gates and apex drones (clear of spawn)
         configs = [
-          { frac: 0.12, type: "sweeper", speed: 2.15, phase: 0.0, halfW: 26, halfH: 12 },
-          { frac: 0.22, type: "sweeper", speed: 2.15, phase: Math.PI, halfW: 26, halfH: 12 },
-          { frac: 0.33, type: "patrol", speed: 1.45, phase: 0.5, span: 13, halfW: 22, halfH: 13 },
-          { frac: 0.44, type: "sweeper", speed: 2.45, phase: 1.1, halfW: 28, halfH: 12 },
-          { frac: 0.54, type: "sweeper", speed: 2.45, phase: 4.24, halfW: 26, halfH: 12 },
-          { frac: 0.65, type: "patrol", speed: 1.55, phase: 2.0, span: 14, halfW: 22, halfH: 13 },
-          { frac: 0.76, type: "sweeper", speed: 2.55, phase: 0.9, halfW: 28, halfH: 12 },
-          { frac: 0.85, type: "sweeper", speed: 2.55, phase: 4.04, halfW: 28, halfH: 12 },
-          { frac: 0.94, type: "patrol", speed: 1.4, phase: 3.1, span: 10, halfW: 22, halfH: 12 },
+          { frac: 0.12, type: "sweeper", kind: "pulse_gate", speed: 2.15, phase: 0.0, halfW: 26, halfH: 12 },
+          { frac: 0.22, type: "sweeper", kind: "pulse_gate", speed: 2.15, phase: Math.PI, halfW: 26, halfH: 12 },
+          { frac: 0.33, type: "patrol", kind: "pulse_drone", speed: 1.45, phase: 0.5, span: 12, halfW: 20, halfH: 14 },
+          { frac: 0.44, type: "sweeper", kind: "pulse_gate", speed: 2.45, phase: 1.1, halfW: 28, halfH: 12 },
+          { frac: 0.54, type: "sweeper", kind: "pulse_gate", speed: 2.45, phase: 4.24, halfW: 26, halfH: 12 },
+          { frac: 0.65, type: "patrol", kind: "pulse_drone", speed: 1.55, phase: 2.0, span: 13, halfW: 20, halfH: 14 },
+          { frac: 0.76, type: "sweeper", kind: "pulse_gate", speed: 2.55, phase: 0.9, halfW: 28, halfH: 12 },
+          { frac: 0.85, type: "sweeper", kind: "pulse_gate", speed: 2.55, phase: 4.04, halfW: 28, halfH: 12 },
+          { frac: 0.93, type: "patrol", kind: "pulse_drone", speed: 1.4, phase: 3.1, span: 10, halfW: 20, halfH: 14 },
         ];
       } else if (this.level.index === 3) {
-        // Level 4 (Cyberstorm Run): 10 electrical barriers & storm-energy hazards outside safe zones
+        // Level 4 (Cyberstorm Run): 10 electrical barriers & storm-energy hazards strictly outside safe zones
         configs = [
           { frac: 0.14, type: "sweeper", kind: "electric_barrier", speed: 2.15, phase: 0.1, halfW: 25, halfH: 11 },
           { frac: 0.21, type: "sweeper", kind: "electric_barrier", speed: 2.25, phase: 2.6, halfW: 24, halfH: 11 },
@@ -3479,24 +3510,24 @@
           { frac: 0.58, type: "patrol", kind: "storm_anomaly", speed: 1.6, phase: 2.1, span: 12, halfW: 19, halfH: 19 },
           { frac: 0.66, type: "sweeper", kind: "electric_barrier", speed: 2.55, phase: 0.8, halfW: 24, halfH: 11 },
           { frac: 0.73, type: "sweeper", kind: "electric_barrier", speed: 2.45, phase: 4.1, halfW: 24, halfH: 11 },
-          { frac: 0.90, type: "patrol", kind: "storm_anomaly", speed: 1.5, phase: 1.4, span: 10, halfW: 19, halfH: 19 },
-          { frac: 0.96, type: "sweeper", kind: "electric_barrier", speed: 2.3, phase: 5.0, halfW: 25, halfH: 11 },
+          { frac: 0.89, type: "patrol", kind: "storm_anomaly", speed: 1.5, phase: 1.4, span: 9, halfW: 19, halfH: 19 },
+          { frac: 0.93, type: "sweeper", kind: "electric_barrier", speed: 2.3, phase: 5.0, halfW: 25, halfH: 11 },
         ];
       } else if (this.level.index === 4) {
-        // Level 5 (Eclipse Overdrive): 12 high-speed championship eclipse blockers
+        // Level 5 (Eclipse Overdrive): 12 championship corona sweepers and eclipse sentinels
         configs = [
-          { frac: 0.09, type: "sweeper", speed: 2.5, phase: 0.0, halfW: 26, halfH: 12 },
-          { frac: 0.17, type: "sweeper", speed: 2.6, phase: Math.PI * 0.85, halfW: 26, halfH: 12 },
-          { frac: 0.25, type: "patrol", speed: 1.7, phase: 0.4, span: 12, halfW: 22, halfH: 13 },
-          { frac: 0.33, type: "sweeper", speed: 2.8, phase: 1.8, halfW: 28, halfH: 12 },
-          { frac: 0.41, type: "sweeper", speed: 2.75, phase: 4.2, halfW: 26, halfH: 12 },
-          { frac: 0.49, type: "patrol", speed: 1.8, phase: 2.2, span: 14, halfW: 22, halfH: 13 },
-          { frac: 0.57, type: "sweeper", speed: 2.9, phase: 0.7, halfW: 28, halfH: 12 },
-          { frac: 0.65, type: "sweeper", speed: 2.85, phase: 3.8, halfW: 28, halfH: 12 },
-          { frac: 0.73, type: "patrol", speed: 1.7, phase: 1.2, span: 13, halfW: 22, halfH: 13 },
-          { frac: 0.81, type: "sweeper", speed: 2.75, phase: 2.6, halfW: 26, halfH: 12 },
-          { frac: 0.89, type: "sweeper", speed: 2.65, phase: 5.2, halfW: 26, halfH: 12 },
-          { frac: 0.95, type: "patrol", speed: 1.75, phase: 3.7, span: 11, halfW: 22, halfH: 12 },
+          { frac: 0.11, type: "sweeper", kind: "corona_sweeper", speed: 2.5, phase: 0.0, halfW: 26, halfH: 12 },
+          { frac: 0.18, type: "sweeper", kind: "corona_sweeper", speed: 2.6, phase: Math.PI * 0.85, halfW: 26, halfH: 12 },
+          { frac: 0.25, type: "patrol", kind: "eclipse_sentinel", speed: 1.7, phase: 0.4, span: 11, halfW: 20, halfH: 15 },
+          { frac: 0.33, type: "sweeper", kind: "corona_sweeper", speed: 2.8, phase: 1.8, halfW: 28, halfH: 12 },
+          { frac: 0.41, type: "sweeper", kind: "corona_sweeper", speed: 2.75, phase: 4.2, halfW: 26, halfH: 12 },
+          { frac: 0.49, type: "patrol", kind: "eclipse_sentinel", speed: 1.8, phase: 2.2, span: 13, halfW: 20, halfH: 15 },
+          { frac: 0.57, type: "sweeper", kind: "corona_sweeper", speed: 2.9, phase: 0.7, halfW: 28, halfH: 12 },
+          { frac: 0.65, type: "sweeper", kind: "corona_sweeper", speed: 2.85, phase: 3.8, halfW: 28, halfH: 12 },
+          { frac: 0.73, type: "patrol", kind: "eclipse_sentinel", speed: 1.7, phase: 1.2, span: 12, halfW: 20, halfH: 15 },
+          { frac: 0.80, type: "sweeper", kind: "corona_sweeper", speed: 2.75, phase: 2.6, halfW: 26, halfH: 12 },
+          { frac: 0.87, type: "sweeper", kind: "corona_sweeper", speed: 2.65, phase: 5.2, halfW: 26, halfH: 12 },
+          { frac: 0.92, type: "patrol", kind: "eclipse_sentinel", speed: 1.75, phase: 3.7, span: 10, halfW: 20, halfH: 15 },
         ];
       } else {
         // Level 2 original 7-blocker arrangement preserved unchanged
@@ -4590,7 +4621,7 @@
       this.drawCollectibles(ctx, sim.collectibles, sim.visualTime);
       this.drawStormBonusOrbs(ctx, sim.stormOrbs, sim.visualTime);
       this.drawPowerUps(ctx, sim.powerUps, sim.visualTime);
-      this.drawObstacles(ctx, sim.obstacles, sim.visualTime);
+      this.drawObstacles(ctx, sim.obstacles, sim.visualTime, car);
       this.drawRings(ctx, sim.rings);
       this.drawParticles(ctx, sim.particles);
       if (sim.aiRacers && sim.aiRacers.length > 0) {
@@ -5632,7 +5663,7 @@
       ctx.restore();
     }
 
-    drawObstacles(ctx, obstacles, time) {
+    drawObstacles(ctx, obstacles, time, car = null) {
       if (!obstacles || obstacles.length === 0) return;
       const glowMult = this.getGlowMultiplier();
       const hiContrast = this.visualSettings.highContrastHud;
@@ -5640,13 +5671,23 @@
       ctx.save();
       for (let i = 0; i < obstacles.length; i += 1) {
         const obs = obstacles[i];
-        const isElectricBarrier = obs.kind === "electric_barrier";
-        const isStormAnomaly = obs.kind === "storm_anomaly";
+        const kind = obs.kind || "blocker";
+        const isElectricBarrier = kind === "electric_barrier";
+        const isStormAnomaly = kind === "storm_anomaly";
+        const isPulseGate = kind === "pulse_gate" || kind === "pulse_drone";
+        const isEclipse = kind === "corona_sweeper" || kind === "eclipse_sentinel";
 
-        if (isElectricBarrier && obs.railX0 !== undefined) {
+        // Draw predictable movement guide rail for every oscillating sweeper
+        if (obs.type === "sweeper" && obs.railX0 !== undefined) {
           ctx.strokeStyle = hiContrast
-            ? "rgba(0, 255, 255, 0.5)"
-            : "rgba(0, 212, 255, 0.26)";
+            ? "rgba(0, 255, 255, 0.52)"
+            : isElectricBarrier
+              ? "rgba(0, 212, 255, 0.28)"
+              : isPulseGate
+                ? "rgba(0, 245, 255, 0.24)"
+                : isEclipse
+                  ? "rgba(255, 0, 204, 0.26)"
+                  : "rgba(255, 42, 133, 0.22)";
           ctx.lineWidth = 1.6;
           ctx.setLineDash([6, 6]);
           ctx.beginPath();
@@ -5656,16 +5697,34 @@
           ctx.setLineDash([]);
         }
 
+        // Visible proximity warning indicator when approaching an active obstacle
+        const nearPlayer =
+          car && (car.x - obs.x) * (car.x - obs.x) + (car.y - obs.y) * (car.y - obs.y) <= 165 * 165;
+        if (nearPlayer) {
+          const warnPulse = 0.55 + 0.45 * Math.sin(time * 14 + obs.phase);
+          ctx.strokeStyle = hiContrast
+            ? "#ffff00"
+            : `rgba(255, 214, 10, ${(0.72 * warnPulse).toFixed(3)})`;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.arc(obs.x, obs.y, Math.max(obs.halfW, obs.halfH) + 14, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
+
         const tLen = obs.trail.length;
         for (let t = 0; t < tLen; t += 1) {
           const idx = (obs.trailHead + t) % tLen;
           const tp = obs.trail[idx];
           const alpha = ((t + 1) / tLen) * 0.22;
-          ctx.fillStyle = isElectricBarrier
+          ctx.fillStyle = isElectricBarrier || isPulseGate
             ? `rgba(0, 212, 255, ${alpha.toFixed(3)})`
             : isStormAnomaly
               ? `rgba(157, 78, 221, ${alpha.toFixed(3)})`
-              : `rgba(255, 40, 120, ${alpha.toFixed(3)})`;
+              : isEclipse
+                ? `rgba(255, 0, 204, ${alpha.toFixed(3)})`
+                : `rgba(255, 40, 120, ${alpha.toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(tp.x, tp.y, 8, 0, Math.PI * 2);
           ctx.fill();
@@ -5692,7 +5751,6 @@
           ctx.strokeRect(-obs.halfW, -obs.halfH, obs.halfW * 2, obs.halfH * 2);
           ctx.shadowBlur = 0;
 
-          // Crackling storm-white core beam
           ctx.fillStyle = `rgba(238, 246, 255, ${pulse.toFixed(3)})`;
           ctx.fillRect(-obs.halfW + 5, -2.5, obs.halfW * 2 - 10, 5);
 
@@ -5731,6 +5789,40 @@
           ctx.beginPath();
           ctx.arc(0, 0, 5 * pulse, 0, Math.PI * 2);
           ctx.fill();
+        } else if (isPulseGate) {
+          ctx.fillStyle = `rgba(0, 245, 255, ${(0.18 * pulse).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(0, 0, obs.halfW * 1.4, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.shadowColor = "#00f5ff";
+          ctx.shadowBlur = hiContrast ? 0 : 13 * glowMult;
+          ctx.fillStyle = "#081228";
+          ctx.strokeStyle = hiContrast ? "#00ffff" : "#00f5ff";
+          ctx.lineWidth = 2.3;
+          ctx.fillRect(-obs.halfW, -obs.halfH, obs.halfW * 2, obs.halfH * 2);
+          ctx.strokeRect(-obs.halfW, -obs.halfH, obs.halfW * 2, obs.halfH * 2);
+          ctx.shadowBlur = 0;
+
+          ctx.fillStyle = `rgba(255, 0, 204, ${pulse.toFixed(3)})`;
+          ctx.fillRect(-obs.halfW + 4, -2.5, obs.halfW * 2 - 8, 5);
+        } else if (isEclipse) {
+          ctx.fillStyle = `rgba(255, 0, 204, ${(0.2 * pulse).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(0, 0, obs.halfW * 1.45, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.shadowColor = "#ff00cc";
+          ctx.shadowBlur = hiContrast ? 0 : 15 * glowMult;
+          ctx.fillStyle = "#1a0626";
+          ctx.strokeStyle = hiContrast ? "#ffff00" : "#ff00cc";
+          ctx.lineWidth = 2.4;
+          ctx.fillRect(-obs.halfW, -obs.halfH, obs.halfW * 2, obs.halfH * 2);
+          ctx.strokeRect(-obs.halfW, -obs.halfH, obs.halfW * 2, obs.halfH * 2);
+          ctx.shadowBlur = 0;
+
+          ctx.fillStyle = `rgba(0, 245, 255, ${pulse.toFixed(3)})`;
+          ctx.fillRect(-obs.halfW + 5, -2.5, obs.halfW * 2 - 10, 5);
         } else {
           ctx.fillStyle = `rgba(255, 30, 120, ${(0.18 * pulse).toFixed(3)})`;
           ctx.beginPath();
@@ -10519,6 +10611,9 @@
               continue;
             }
             this.sim.lives -= 1;
+            this.sim.driftCollided = true;
+            this.car.driftScoreBuffer = Math.round(this.car.driftScoreBuffer * 0.5);
+            this.sim.score = Math.max(0, this.sim.score - 50);
             this.car.invulnTimer = 1.4;
             if (this.settings.data.screenShake && !this.settings.data.reducedMotion) {
               this.sim.screenShake = 0.42;
@@ -10527,10 +10622,18 @@
               this.sim.collisionFlash = 0.9;
             }
             this.hud.triggerLivesPulse();
-            this.audio.playBlockerHit();
+            this.audio.playHazardImpact(obs.kind);
 
+            const hitLabel =
+              obs.kind === "electric_barrier"
+                ? "BARRIER HIT  -1 LIFE"
+                : obs.kind === "pulse_gate" || obs.kind === "pulse_drone"
+                  ? "PULSE HIT  -1 LIFE"
+                  : obs.kind === "corona_sweeper" || obs.kind === "eclipse_sentinel"
+                    ? "ECLIPSE HIT  -1 LIFE"
+                    : "BLOCKER HIT  -1 LIFE";
             this.spawnRing(this.car.x, this.car.y, "255, 42, 133", 68);
-            this.spawnPopup(this.car.x, this.car.y, "BLOCKER HIT  -1 LIFE", "255, 77, 148");
+            this.spawnPopup(this.car.x, this.car.y, hitLabel, "255, 77, 148");
 
             const sparkCount = this.getScaledEffectCount(16);
             for (let p = 0; p < sparkCount; p += 1) {
@@ -11292,7 +11395,7 @@
                   this.sim.screenShake = 0.4;
                 }
                 this.hud.triggerLivesPulse();
-                this.audio.playBlockerHit();
+                this.audio.playHazardImpact("lightning");
                 this.spawnPopup(this.car.x, this.car.y, "LIGHTNING HIT  -1 LIFE", "0, 212, 255");
                 if (this.sim.lives <= 0) {
                   this.sim.gameOverReason = "ELECTROMAGNETIC OVERLOAD";

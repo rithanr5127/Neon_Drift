@@ -186,7 +186,7 @@ Upgrades visual polish while preserving **NEON DRIFT**'s cyan/magenta palette an
 
 ### Level 03 — PULSE CIRCUIT
 - **Track**: Twin-apex horizontal double-chicane super-circuit (`#0b0e26`) with cyan/magenta cross-diagonal pulse grid lines and cyber rain-to-storm progression.
-- **Hazards**: 9 rhythmic twin-phase neon blockers (counter-phased chicane sweepers and apex patrols), 3 AI rivals, and **3 Lives**.
+- **Hazards**: 9 rhythmic twin-phase `pulse_gate` sweepers & `pulse_drone` apex patrols (with visible guide rails & proximity halos), 3 AI rivals, and **3 Lives**.
 - **Timer**: **68-second countdown timer** (Normal).
 - **Objective**: Collect **12 Energy Cores** across triple-frequency chicane drift lines to unlock Level 4 (`LEVEL_COMPLETE`).
 
