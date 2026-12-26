@@ -7090,6 +7090,9 @@
       bindClick("btn-open-replays", () => this.openReplays());
       bindClick("btn-open-settings", () => this.openSettings());
       bindClick("btn-menu-restart", () => this.handlers.onRestartFromLevelOne());
+      bindClick("btn-return-home", () => {
+        if (this.handlers.onReturnHome) this.handlers.onReturnHome();
+      });
 
       for (const btn of this.el.diffButtons) {
         btn.addEventListener("click", (e) => {
@@ -8920,6 +8923,7 @@
         onLaunchMode: (modeId) => this.launchGameMode(modeId),
         onRestart: () => this.restart(),
         onRestartFromLevelOne: () => this.restartFromLevelOne(),
+        onReturnHome: () => this.returnToHomeScreen(),
         onTogglePause: () => this.togglePause(),
         onResume: () => this.resumeGame(),
         onMenu: () => this.goToMenu(),
@@ -9316,6 +9320,38 @@
         this.getCurrentLevel()
       );
       this.startLoop();
+    }
+
+    returnToHomeScreen() {
+      if (this.homeActive) return;
+      this.homeActive = true;
+      this.tutorial.active = false;
+      this.input.clear();
+      this.audio.silenceDriveBus();
+      this.hud.closeLevelSelect();
+      this.hud.closeModes();
+      this.hud.closeMissions();
+      this.hud.closeReplays();
+      this.hud.closeSettings();
+      this.hud.closeRecords();
+      this.hud.closeTrophies();
+      this.hud.closeGarage();
+      if (!this.stateMachine.is(GAME_STATES.MENU)) {
+        this.stateMachine.transition(GAME_STATES.MENU);
+      }
+      if (this.rafId !== null) {
+        if (typeof window.cancelAnimationFrame === "function") {
+          window.cancelAnimationFrame(this.rafId);
+        }
+        this.rafId = null;
+      }
+      if (this.appShellEl) {
+        this.appShellEl.hidden = true;
+        this.appShellEl.classList.remove("is-entering");
+      }
+      if (this.homeScreenEl) {
+        this.homeScreenEl.hidden = false;
+      }
     }
 
     getCurrentLevel() {
@@ -10427,7 +10463,9 @@
 
     destroy() {
       if (this.rafId !== null) {
-        window.cancelAnimationFrame(this.rafId);
+        if (typeof window.cancelAnimationFrame === "function") {
+          window.cancelAnimationFrame(this.rafId);
+        }
         this.rafId = null;
       }
       if (this.input && typeof this.input.destroy === "function") {

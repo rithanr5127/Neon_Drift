@@ -6,7 +6,7 @@ A futuristic 2D top-down neon arcade racing game built with **vanilla HTML5 Canv
 
 The application consists strictly of three source files plus documentation:
 
-- `index.html` — Responsive game interface, telemetry HUD, title screen, level selection modal, and game-state overlays.
+- `index.html` — Two-screen responsive experience featuring the **NEON DRIFT Gaming Profile Home Page** (`#home-screen` with **PLAY NOW** entry) followed by the full game interface (`#app-shell`: telemetry HUD, title menu, level selection, garage, records, trophies, replays, and overlays).
 - `style.css` — Full-screen dark futuristic neon theme with cyan (`#00f5ff`), electric blue (`#0088ff`), purple (`#9d4edd`), and magenta (`#ff00cc`) accents.
 - `game.js` — Modular 2D game engine featuring a `requestAnimationFrame` delta-time loop, spline track geometry, drift physics, collision detection, particle effects, and state machine (`MENU`, `CHAMP_INTRO`, `PLAYING`, `PAUSED`, `LEVEL_COMPLETE`, `WIN`, `GAME_OVER`, `REPLAY`).
 
