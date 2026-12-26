@@ -1256,6 +1256,30 @@ body {
   box-shadow: 0 0 18px rgba(0, 245, 255, 0.24);
 }
 
+.level-card[data-env="training"]:not(.is-locked) {
+  background: radial-gradient(circle at 92% 16%, rgba(0, 245, 255, 0.16), transparent 54%), rgba(10, 16, 36, 0.9);
+}
+
+.level-card[data-env="neon"]:not(.is-locked) {
+  background: radial-gradient(circle at 92% 16%, rgba(157, 78, 221, 0.18), transparent 54%), rgba(14, 12, 34, 0.9);
+}
+
+.level-card[data-env="pulse"]:not(.is-locked) {
+  background: radial-gradient(circle at 92% 16%, rgba(255, 0, 204, 0.16), transparent 52%), radial-gradient(circle at 12% 88%, rgba(0, 245, 255, 0.12), transparent 48%), rgba(12, 10, 32, 0.9);
+}
+
+.level-card[data-env="storm"]:not(.is-locked) {
+  background: radial-gradient(circle at 92% 16%, rgba(0, 212, 255, 0.18), transparent 52%), radial-gradient(circle at 12% 88%, rgba(157, 78, 221, 0.15), transparent 50%), rgba(11, 8, 28, 0.92);
+}
+
+.level-card[data-env="eclipse"]:not(.is-locked) {
+  background: radial-gradient(circle at 92% 20%, rgba(255, 0, 204, 0.18), transparent 46%), radial-gradient(circle at 14% 85%, rgba(0, 245, 255, 0.14), transparent 52%), rgba(16, 7, 28, 0.94);
+}
+
+.level-card:nth-child(5):last-child {
+  grid-column: 1 / -1;
+}
+
 .level-card.is-locked {
   opacity: 0.56;
   cursor: not-allowed;

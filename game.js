@@ -56,7 +56,7 @@
       id: "campaign",
       label: "CAMPAIGN",
       tag: "ORIGINAL CAMPAIGN",
-      rule: "4 Progressive Sectors • Energy Goals",
+      rule: "5 Progressive Sectors • Energy & Finale Goals",
       desc: "Original progressive NEON DRIFT campaign starting at Level 01.",
     },
     time_trial: {
@@ -6814,6 +6814,8 @@
         levelGrid: document.getElementById("level-grid"),
         campaignProgressFill: document.getElementById("campaign-progress-fill"),
         campaignProgressText: document.getElementById("campaign-progress-text"),
+        campaignProgressPct: document.getElementById("campaign-progress-pct"),
+        campaignConfirmBox: document.getElementById("campaign-confirm-box"),
         levelLockNotice: document.getElementById("level-lock-notice"),
         btnLaunchSelected: document.getElementById("btn-launch-selected"),
         modeGrid: document.getElementById("mode-grid"),
@@ -7025,6 +7027,24 @@
       });
 
       bindClick("btn-close-levels", () => this.closeLevelSelect());
+      bindClick("btn-reset-campaign", () => {
+        if (this.el.campaignConfirmBox) {
+          this.el.campaignConfirmBox.hidden = false;
+        }
+      });
+      bindClick("btn-cancel-reset-campaign", () => {
+        if (this.el.campaignConfirmBox) {
+          this.el.campaignConfirmBox.hidden = true;
+        }
+      });
+      bindClick("btn-confirm-reset-campaign", () => {
+        if (this.el.campaignConfirmBox) {
+          this.el.campaignConfirmBox.hidden = true;
+        }
+        if (this.handlers.onResetCampaignProgress) {
+          this.handlers.onResetCampaignProgress();
+        }
+      });
       bindClick("btn-launch-selected", () => {
         if (this.handlers.onLaunchLevel && this.handlers.onLaunchLevel(this.pendingLevelIndex)) {
           this.closeLevelSelect();
@@ -7594,6 +7614,9 @@
       if (this.el.campaignProgressText) {
         this.el.campaignProgressText.textContent = `${clearedCount} / ${total} CLEARED`;
       }
+      if (this.el.campaignProgressPct) {
+        this.el.campaignProgressPct.textContent = `${pct}%`;
+      }
       if (this.el.campaignProgressFill) {
         this.el.campaignProgressFill.style.width = `${pct}%`;
       }
@@ -7627,6 +7650,7 @@
             : "UNBEATEN";
         const timeSummary =
           level.timerMode === "countdown" ? `${level.timeLimit}S` : "NO LIMIT";
+        const levelPct = completed ? "100%" : "0%";
 
         const card = document.createElement("button");
         card.type = "button";
@@ -7634,6 +7658,7 @@
         card.setAttribute("role", "listitem");
         card.setAttribute("aria-disabled", String(!unlocked));
         card.dataset.levelIndex = String(level.index);
+        card.dataset.env = level.environment || "neon";
 
         card.innerHTML = `
           <div class="level-card-top">
@@ -7644,7 +7669,7 @@
           <div class="level-desc">${level.description}</div>
           <div class="level-card-badges">
             <span class="level-status-pill level-status-pill--${statusClass}">${statusLabel}</span>
-            <span class="level-diff-line">${level.energyTarget} CORES • ${timeSummary}</span>
+            <span class="level-diff-line">${levelPct} • ${level.energyTarget} CORES • ${timeSummary}</span>
           </div>
           <div class="level-record-line">${recordLine}</div>
         `;
@@ -7728,6 +7753,9 @@
 
     closeLevelSelect() {
       this.levelsOpen = false;
+      if (this.el.campaignConfirmBox) {
+        this.el.campaignConfirmBox.hidden = true;
+      }
       this.setOverlayVisibility(this.el.overlayLevels, false);
     }
 
@@ -8896,6 +8924,20 @@
         onResetRecords: () => {
           this.recordsManager.resetAll();
         },
+        onResetCampaignProgress: () => {
+          this.campaignProgress.resetAll();
+          this.currentLevelIndex = 0;
+          this.configureLevelSession(0, true);
+          this.hud.hideLevelLockNotice();
+          this.hud.renderLevelCards(
+            0,
+            this.campaignProgress.getSnapshot(),
+            {
+              data: this.recordsManager.data,
+              recentUpdatedLevels: this.recordsManager.recentUpdatedLevels,
+            }
+          );
+        },
         getAchievementsSnapshot: () => ({
           unlocked: this.achievementManager.unlocked,
           unlockedCount: this.achievementManager.getUnlockedCount(),
@@ -9386,6 +9428,7 @@
       this.sim.boostEnergy = 50;
       this.sim.energyCollected = 0;
       this.sim.stormOrbsCollected = 0;
+      this.sim.levelCompletedHandled = false;
       this.sim.checkpointIndex = 0;
       this.sim.checkpointsTotal = level.requiresCheckpoints ? 3 : 0;
       this.sim.finishGateActive = false;
@@ -10182,6 +10225,7 @@
     }
 
     startLoop() {
+      if (this.rafId !== null) return;
       const tick = (timestamp) => {
         if (!this.lastFrameTime) {
           this.lastFrameTime = timestamp;
@@ -10215,6 +10259,19 @@
       };
 
       this.rafId = window.requestAnimationFrame(tick);
+    }
+
+    destroy() {
+      if (this.rafId !== null) {
+        window.cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+      if (this.input && typeof this.input.destroy === "function") {
+        this.input.destroy();
+      }
+      if (this.renderer && this.renderer.resizeObserver) {
+        this.renderer.resizeObserver.disconnect();
+      }
     }
 
     update(dt) {
@@ -11422,6 +11479,8 @@
     }
 
     handleObjectiveComplete(level) {
+      if (!level || this.sim.levelCompletedHandled) return;
+      this.sim.levelCompletedHandled = true;
       this.updateActiveMission(0, true);
       const progResult = this.campaignProgress.completeLevel(level.index);
       this.achievementManager.recordLevelCompleted(level, this.sim.runCollisions);

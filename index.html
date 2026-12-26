@@ -311,6 +311,7 @@
               <div class="trophy-progress-fill" id="campaign-progress-fill" style="width: 0%;"></div>
             </div>
             <span class="pill-value" id="campaign-progress-text">0 / 5 CLEARED</span>
+            <span class="pill-value hud-value--cyan" id="campaign-progress-pct">0%</span>
           </div>
 
           <div class="level-lock-notice" id="level-lock-notice" role="status" aria-live="polite" hidden></div>
@@ -328,7 +329,24 @@
             </div>
           </div>
 
-          <div class="panel-actions">
+          <div class="records-confirm-box" id="campaign-confirm-box" role="alertdialog" aria-labelledby="campaign-confirm-msg" hidden>
+            <p class="records-confirm-copy" id="campaign-confirm-msg">
+              Reset campaign unlock progress back to Level 01? Saved personal bests and trophies remain preserved.
+            </p>
+            <div class="panel-actions">
+              <button type="button" class="btn btn--magenta-outline btn--sm" id="btn-confirm-reset-campaign">
+                Confirm Reset
+              </button>
+              <button type="button" class="btn btn--ghost btn--sm" id="btn-cancel-reset-campaign">
+                Cancel
+              </button>
+            </div>
+          </div>
+
+          <div class="panel-actions panel-actions--between">
+            <button type="button" class="btn btn--magenta-outline btn--sm" id="btn-reset-campaign">
+              Reset Progress
+            </button>
             <button type="button" class="btn btn--primary" id="btn-launch-selected">
               Start Selected Level
             </button>

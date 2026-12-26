@@ -8,7 +8,7 @@ The application consists strictly of three source files plus documentation:
 
 - `index.html` — Responsive game interface, telemetry HUD, title screen, level selection modal, and game-state overlays.
 - `style.css` — Full-screen dark futuristic neon theme with cyan (`#00f5ff`), electric blue (`#0088ff`), purple (`#9d4edd`), and magenta (`#ff00cc`) accents.
-- `game.js` — Modular 2D game engine featuring a `requestAnimationFrame` delta-time loop, spline track geometry, drift physics, collision detection, particle effects, and state machine (`MENU`, `PLAYING`, `PAUSED`, `LEVEL_COMPLETE`, `WIN`, `GAME_OVER`, `REPLAY`).
+- `game.js` — Modular 2D game engine featuring a `requestAnimationFrame` delta-time loop, spline track geometry, drift physics, collision detection, particle effects, and state machine (`MENU`, `CHAMP_INTRO`, `PLAYING`, `PAUSED`, `LEVEL_COMPLETE`, `WIN`, `GAME_OVER`, `REPLAY`).
 
 ## Controls
 
@@ -18,7 +18,8 @@ The application consists strictly of three source files plus documentation:
 | `S` / `Arrow Down` | Brake / Reverse |
 | `A` / `Arrow Left` | Steer Left |
 | `D` / `Arrow Right` | Steer Right |
-| `Space` | Activate Boost (when boost energy is available) |
+| `Space` | Activate Boost (or Ignite Overdrive when Ready) |
+| `E` | Ignite Eclipse Overdrive (Level 05 when Ready) |
 | `Esc` / `P` | Pause or Resume |
 | `R` | Quick Restart (active level) |
 | `M` | Mute / Unmute Procedural Audio |
@@ -59,7 +60,7 @@ Accessible from both the **Main Menu** and the **Pause Menu** (`Settings`), with
 ### Mobile Touch Controls
 On touchscreens and mobile/tablet viewports, on-screen Pointer Event controls appear during gameplay:
 - **Left Cluster**: `LEFT` and `RIGHT` virtual steering pads
-- **Right Cluster**: `GAS` (accelerate), `BRAKE` (brake/reverse), and `NITRO` (boost)
+- **Right Cluster**: `GAS` (accelerate), `BRAKE` (brake/reverse), `NITRO` (boost), and contextual `OVERDRIVE` trigger when charged on Level 05
 - Supports simultaneous multi-touch holds (e.g., steering + throttle + nitro) without interfering with keyboard input.
 
 ### Gamepad Controller Support
@@ -101,7 +102,7 @@ Race against your previous completed run per level, recorded at `20 Hz` and stor
 
 ### Personal Best & Racing Records
 Accessible from the **Main Menu** and **Pause Menu** (`Records`), stored locally in `localStorage` (`neonDriftRecords`) and kept strictly separate from live session scores:
-- **Per-Level Metrics**: Tracks Best Completion Time, Highest Level Score, Best Drift Combo, and Clear Count independently for all 4 circuits.
+- **Per-Level Metrics**: Tracks Best Completion Time, Highest Level Score, Best Drift Combo, and Clear Count independently for all 5 circuits.
 - **Global Highlights**: Tracks Best Single Drift Combo, Total Clears, and Fastest Successful Completion across the campaign.
 - **New Record Highlights**: Gold popups announce mid-run Drift Combo records, while `LEVEL_COMPLETE` and `VICTORY` overlays display achievement badges (`NEW BEST TIME`, `NEW HIGH SCORE`, `NEW DRIFT RECORD`, `FASTEST OVERALL CLEAR`).
 - **Confirmed Reset**: Clearing saved records requires an explicit two-step inline confirmation dialog before deleting stored telemetry.
@@ -168,8 +169,8 @@ Upgrades visual polish while preserving **NEON DRIFT**'s cyan/magenta palette an
 
 ### Five-Sector Campaign Progression
 - **Prerequisite Locking**: New saves begin on **Level 01 — DRIFT TRAINING** with Levels 02–05 locked. Completing each sector unlocks the next in order (`01 → 02 → 03 → 04 → 05`).
-- **Level Selection Cards**: Displays all 5 levels with difficulty tags (`NOVICE`, `CHALLENGE`, `PRO`, `EXPERT`, `MASTER`), clear status badges (`CURRENT`, `COMPLETED`, `UNLOCKED`, `LOCKED`), best score/time records, and unlock animations.
-- **Persistent Progress**: Saved automatically in `localStorage` (`neonDriftCampaignProgress`); replaying completed levels preserves all unlocked sectors and personal bests.
+- **Level Selection Cards**: Displays 5 individually themed sector cards (`training`, `neon`, `pulse`, `storm`, `eclipse`), difficulty tags (`NOVICE`, `CHALLENGE`, `PRO`, `VERY HARD`, `EXTREME`), per-level & overall completion percentages (`#campaign-progress-pct`), status badges (`CURRENT`, `COMPLETED`, `UNLOCKED`, `LOCKED`), best score/time records, and unlock animations.
+- **Persistent Progress & Safe Reset**: Saved automatically in `localStorage` (`neonDriftCampaignProgress`); replaying completed levels preserves unlocked sectors and personal bests, and a confirmed **Reset Progress** dialog lets you safely restart campaign progression back to Level 01 without losing personal records or trophies.
 
 ### Level 01 — DRIFT TRAINING
 - **Track**: Single-screen closed neon training circuit auto-fitted to the viewport.
