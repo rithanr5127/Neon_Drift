@@ -2991,6 +2991,10 @@
       }
 
       if (!event.repeat) {
+        if ((code === "Enter" || code === "Space") && this.onHomeAction && this.onHomeAction()) {
+          event.preventDefault();
+          return;
+        }
         if (code === "Escape") {
           if (this.onCloseModal && this.onCloseModal()) {
             return;
@@ -9115,6 +9119,11 @@
       this.settings.subscribe((data) => this.applySettings(data));
       this.applySettings(this.settings.data);
 
+      this.input.onHomeAction = () => {
+        if (!this.homeActive) return false;
+        this.enterGameScreen();
+        return true;
+      };
       this.input.onMuteToggle = () => {
         this.audio.unlock();
         this.settings.update({ muted: !this.settings.data.muted });
@@ -9243,6 +9252,69 @@
 
       this.rafId = null;
       this.lastFrameTime = 0;
+      this.homeActive = false;
+      this.homeScreenEl =
+        typeof document !== "undefined" ? document.getElementById("home-screen") : null;
+      this.appShellEl =
+        typeof document !== "undefined" ? document.getElementById("app-shell") : null;
+      this.btnPlayNowEl =
+        typeof document !== "undefined" ? document.getElementById("btn-play-now") : null;
+      this.initHomeScreen();
+    }
+
+    initHomeScreen() {
+      if (this.homeScreenEl && this.appShellEl && this.btnPlayNowEl) {
+        this.homeActive = true;
+        this.homeScreenEl.hidden = false;
+        this.appShellEl.hidden = true;
+        if (!this.btnPlayNowEl.dataset.homeBound) {
+          this.btnPlayNowEl.dataset.homeBound = "true";
+          this.btnPlayNowEl.addEventListener("click", (e) => {
+            if (e && e.currentTarget && e.currentTarget.blur) {
+              e.currentTarget.blur();
+            }
+            this.enterGameScreen();
+          });
+        }
+      } else {
+        this.homeActive = false;
+        this.startLoop();
+      }
+    }
+
+    enterGameScreen() {
+      if (!this.homeActive && this.rafId !== null) return;
+      this.homeActive = false;
+      this.audio.unlock();
+      this.audio.playMenuClick();
+      if (this.homeScreenEl) {
+        this.homeScreenEl.hidden = true;
+      }
+      if (this.appShellEl) {
+        this.appShellEl.hidden = false;
+        this.appShellEl.classList.add("is-entering");
+      }
+      this.renderer.resize();
+      this.hud.syncState(
+        this.stateMachine.current,
+        this.sim,
+        this.getCurrentLevel(),
+        this.tutorial.active,
+        this.getEffectiveLives(this.getCurrentLevel())
+      );
+      this.renderer.updateCamera(
+        this.car,
+        this.stateMachine.current,
+        0,
+        this.sim.visualTime,
+        null
+      );
+      this.renderer.render(
+        this.stateMachine.current,
+        this.sim,
+        this.car,
+        this.getCurrentLevel()
+      );
       this.startLoop();
     }
 

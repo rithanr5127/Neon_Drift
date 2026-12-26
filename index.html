@@ -8,7 +8,117 @@
   <script defer src="game.js"></script>
 </head>
 <body>
-  <div class="app-shell" id="app-shell">
+  <!-- First Screen: Gaming Profile Home Page -->
+  <section class="home-screen is-active" id="home-screen" aria-labelledby="home-title">
+    <div class="home-bg" aria-hidden="true">
+      <div class="home-bg-grid"></div>
+      <div class="home-bg-glow home-bg-glow--cyan"></div>
+      <div class="home-bg-glow home-bg-glow--magenta"></div>
+    </div>
+
+    <div class="home-container">
+      <header class="home-topbar">
+        <div class="home-brand-pill">
+          <span class="project-code">G0051</span>
+          <span class="brand-divider" aria-hidden="true">//</span>
+          <span>CYBERNETIC STREET SERIES</span>
+        </div>
+        <div class="home-meta-pills">
+          <span class="home-pill home-pill--category">2D ARCADE RACING</span>
+          <span class="home-pill home-pill--diff">DIFFICULTY: EASY • NORMAL • HARD (NOVICE TO EXTREME)</span>
+        </div>
+      </header>
+
+      <div class="home-hero">
+        <div class="home-logo-lockup">
+          <svg class="home-logo-mark" viewBox="0 0 88 88" fill="none" aria-hidden="true">
+            <circle cx="44" cy="44" r="39" stroke="url(#homeLogoGrad)" stroke-width="2.5" stroke-dasharray="10 6" />
+            <circle cx="44" cy="44" r="29" stroke="rgba(255,0,204,0.65)" stroke-width="1.8" />
+            <path d="M22 50L50 26L68 44L46 62L22 50Z" fill="rgba(0,245,255,0.14)" stroke="#00f5ff" stroke-width="2.6" stroke-linejoin="round" />
+            <path d="M34 49L52 35L59 43L44 55L34 49Z" fill="#ff00cc" />
+            <defs>
+              <linearGradient id="homeLogoGrad" x1="8" y1="8" x2="80" y2="80" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#00f5ff" />
+                <stop offset="0.55" stop-color="#9d4edd" />
+                <stop offset="1" stop-color="#ff00cc" />
+              </linearGradient>
+            </defs>
+          </svg>
+
+          <div class="home-title-group">
+            <span class="home-eyebrow">HIGH-SPEED SYNTHWAVE CIRCUIT RACING</span>
+            <h1 class="home-title" id="home-title">NEON DRIFT</h1>
+          </div>
+        </div>
+
+        <p class="home-desc">
+          Carve razor-sharp neon circuits, chain controlled apex drifts, charge your Nitro thrusters with Energy Cores, and conquer extreme cyberstorm tracks under an artificial solar eclipse.
+        </p>
+
+        <div class="home-cta-row">
+          <button type="button" class="btn-play-now" id="btn-play-now">
+            <span class="btn-play-now__text">PLAY NOW</span>
+            <span class="btn-play-now__icon" aria-hidden="true">&#9654;</span>
+          </button>
+          <div class="home-quick-stats" aria-label="Game Overview">
+            <div class="home-stat">
+              <strong>5 SECTORS</strong>
+              <span>Campaign Progression</span>
+            </div>
+            <div class="home-stat">
+              <strong>5 MODES</strong>
+              <span>Arcade &amp; AI Rivals</span>
+            </div>
+            <div class="home-stat">
+              <strong>12 TROPHIES</strong>
+              <span>Local Records &amp; Ghosts</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <section class="home-features" aria-label="Key Game Features">
+        <div class="home-feature-card">
+          <span class="home-feature-num">01</span>
+          <h2>FIVE-LEVEL CAMPAIGN</h2>
+          <p>Progress sequentially from Drift Training and Neon Challenge through Pulse Circuit, Cyberstorm Run, and Eclipse Overdrive.</p>
+        </div>
+        <div class="home-feature-card">
+          <span class="home-feature-num">02</span>
+          <h2>DRIFT, NITRO &amp; OVERDRIVE</h2>
+          <p>Balance tire slip angles through chicanes, harvest Energy Cores, grab 4 power-ups, and ignite Eclipse Overdrive bursts.</p>
+        </div>
+        <div class="home-feature-card">
+          <span class="home-feature-num">03</span>
+          <h2>WEATHER &amp; STORM HAZARDS</h2>
+          <p>Adapt to wet-road grip zones, telegraphed lightning strikes, pulse gates, electrical barriers, and storm anomalies.</p>
+        </div>
+        <div class="home-feature-card">
+          <span class="home-feature-num">04</span>
+          <h2>AI OPPONENTS &amp; 5 MODES</h2>
+          <p>Challenge adaptive AI racers or dive into Time Trial, Survival, Endless Drift, Score Attack, and optional Missions.</p>
+        </div>
+        <div class="home-feature-card">
+          <span class="home-feature-num">05</span>
+          <h2>GARAGE, GHOSTS &amp; REPLAYS</h2>
+          <p>Customize chassis silhouettes, neon paints, wheels, and glow auras while chasing 20Hz Ghost runs and saved highlights.</p>
+        </div>
+        <div class="home-feature-card">
+          <span class="home-feature-num">06</span>
+          <h2>DESKTOP, TOUCH &amp; GAMEPAD</h2>
+          <p>Play effortlessly on Windows keyboards, multi-touch Android/iPhone screens, and standard controllers with accessibility presets.</p>
+        </div>
+      </section>
+
+      <footer class="home-footer">
+        <span>VANILLA HTML5 CANVAS • PROCEDURAL WEB AUDIO • 100% OFFLINE READY</span>
+        <span>PRESS <strong>PLAY NOW</strong> OR <strong>ENTER</strong> TO LAUNCH GAME DASHBOARD</span>
+      </footer>
+    </div>
+  </section>
+
+  <!-- Second Screen: Existing NEON DRIFT Game Screen (Preserved Intact) -->
+  <div class="app-shell" id="app-shell" hidden>
     <!-- Top HUD Bar -->
     <header class="hud-bar" aria-label="Game Telemetry and Controls">
       <div class="hud-brand">
