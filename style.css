@@ -236,6 +236,37 @@ body {
   box-shadow: 0 0 18px rgba(255, 234, 0, 0.55);
 }
 
+.hud-card--storm {
+  min-width: 130px;
+  border-color: rgba(0, 212, 255, 0.42);
+  background: rgba(16, 10, 38, 0.78);
+  transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
+}
+
+.hud-card--storm[hidden] {
+  display: none;
+}
+
+.hud-card--storm[data-storm-state="safe"] {
+  border-color: rgba(0, 255, 179, 0.65);
+}
+
+.hud-card--storm[data-storm-state="wet"],
+.hud-card--storm[data-storm-state="narrow"] {
+  border-color: rgba(157, 78, 221, 0.75);
+}
+
+.hud-card--storm[data-storm-state="warning"] {
+  border-color: #eef6ff;
+  background: rgba(56, 14, 78, 0.88);
+  box-shadow: 0 0 16px rgba(0, 212, 255, 0.65);
+}
+
+.hud-card--storm[data-storm-state="finish"] {
+  border-color: #00f5ff;
+  box-shadow: 0 0 16px rgba(0, 245, 255, 0.6);
+}
+
 .hud-card--gamepad {
   min-width: 120px;
   border-color: rgba(142, 164, 200, 0.24);
@@ -1247,6 +1278,7 @@ body {
   .hud-card--powerup,
   .hud-card--mission,
   .hud-card--weather,
+  .hud-card--storm,
   .hud-card--gamepad {
     min-width: 0;
   }

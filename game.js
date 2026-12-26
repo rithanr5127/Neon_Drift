@@ -240,46 +240,49 @@
       index: 3,
       code: "04",
       name: "CYBERSTORM RUN",
-      tier: "STORM GAUNTLET",
-      difficultyTag: "EXPERT",
+      tier: "VERY HARD",
+      difficultyTag: "VERY HARD",
       environment: "storm",
-      bgColor: "#030816",
-      roadColor: "#081126",
+      bgColor: "#060414",
+      roadColor: "#110a26",
       description:
-        "Thunder-charged switchback expressway with 10 aggressive storm blockers and a 65s countdown. Collect 14 energy cores.",
-      accentPrimary: "#38b6ff",
+        "Electrical storm city circuit with wet slick zones, lightning warnings, narrow chicanes, and finish gate. Collect 12 cores & finish.",
+      accentPrimary: "#00d4ff",
       accentSecondary: "#9d4edd",
-      driftAccent: "#00f5ff",
-      gridGlow: "rgba(56, 182, 255, 0.15)",
+      driftAccent: "#eef6ff",
+      gridGlow: "rgba(0, 212, 255, 0.16)",
       singleScreen: false,
-      roadHalfWidth: 110,
+      roadHalfWidth: 112,
       timerMode: "countdown",
-      timeLimit: 65,
+      timeLimit: 70,
       hasObstacles: true,
       lives: 3,
-      energyTarget: 14,
-      energyOrbCount: 18,
-      orbRespawnTime: 5.6,
+      energyTarget: 12,
+      energyOrbCount: 16,
+      orbRespawnTime: 5.5,
       spawnIndex: 4,
       aiEnabled: true,
       aiCount: 3,
-      rewardBase: 850,
+      rewardBase: 900,
       routeStyle: "storm",
+      requiresFinishGate: true,
+      cyberstormZones: true,
       weather: { initial: "storm", shiftWeather: null, shiftProgress: 0 },
       controlPoints: [
-        { x: -320, y: -760 },
-        { x: 260, y: -820 },
-        { x: 780, y: -520 },
-        { x: 520, y: -120 },
-        { x: 960, y: 240 },
-        { x: 820, y: 680 },
-        { x: 280, y: 820 },
-        { x: -220, y: 540 },
-        { x: -640, y: 800 },
-        { x: -1020, y: 440 },
-        { x: -720, y: 40 },
-        { x: -1040, y: -360 },
-        { x: -760, y: -720 },
+        { x: -420, y: -760 },
+        { x: 320, y: -760 },
+        { x: 920, y: -700 },
+        { x: 1180, y: -320 },
+        { x: 740, y: -120 },
+        { x: 1140, y: 160 },
+        { x: 840, y: 540 },
+        { x: 340, y: 760 },
+        { x: -280, y: 740 },
+        { x: -860, y: 680 },
+        { x: -1180, y: 300 },
+        { x: -820, y: 40 },
+        { x: -1160, y: -260 },
+        { x: -860, y: -640 },
       ],
     },
     {
@@ -3110,6 +3113,55 @@
       let maxY = -Infinity;
 
       const count = raw.length;
+      const zoneMeta = new Array(count);
+      const rawHalfWidths = new Array(count);
+      for (let i = 0; i < count; i += 1) {
+        const prog = i / count;
+        let zone = "normal";
+        let targetHw = this.roadHalfWidth;
+        if (this.level.cyberstormZones) {
+          if (
+            prog <= 0.11 ||
+            (prog >= 0.45 && prog <= 0.55) ||
+            (prog >= 0.80 && prog <= 0.87)
+          ) {
+            zone = "safe";
+            targetHw = 126;
+          } else if (
+            (prog >= 0.22 && prog <= 0.36) ||
+            (prog >= 0.62 && prog <= 0.73)
+          ) {
+            zone = "wet";
+            targetHw = 88;
+          } else if (
+            (prog >= 0.16 && prog < 0.22) ||
+            (prog > 0.36 && prog <= 0.39) ||
+            (prog >= 0.58 && prog < 0.62) ||
+            (prog > 0.73 && prog <= 0.76)
+          ) {
+            zone = "narrow";
+            targetHw = 88;
+          }
+        }
+        zoneMeta[i] = zone;
+        rawHalfWidths[i] = targetHw;
+      }
+
+      // Smooth variable half-widths along the closed circuit so rails never kink
+      const halfWidths = new Array(count);
+      for (let i = 0; i < count; i += 1) {
+        if (!this.level.cyberstormZones) {
+          halfWidths[i] = this.roadHalfWidth;
+          continue;
+        }
+        let sum = 0;
+        const radius = 5;
+        for (let k = -radius; k <= radius; k += 1) {
+          sum += rawHalfWidths[(i + k + count) % count];
+        }
+        halfWidths[i] = sum / (radius * 2 + 1);
+      }
+
       for (let i = 0; i < count; i += 1) {
         const prev = raw[(i - 1 + count) % count];
         const curr = raw[i];
@@ -3127,13 +3179,14 @@
           accumDist += Math.hypot(curr.x - raw[i - 1].x, curr.y - raw[i - 1].y);
         }
 
+        const hw = halfWidths[i];
         const inner = {
-          x: curr.x + nx * this.roadHalfWidth,
-          y: curr.y + ny * this.roadHalfWidth,
+          x: curr.x + nx * hw,
+          y: curr.y + ny * hw,
         };
         const outer = {
-          x: curr.x - nx * this.roadHalfWidth,
-          y: curr.y - ny * this.roadHalfWidth,
+          x: curr.x - nx * hw,
+          y: curr.y - ny * hw,
         };
 
         minX = Math.min(minX, inner.x, outer.x);
@@ -3150,6 +3203,8 @@
           ny,
           dist: accumDist,
           progress: i / count,
+          halfWidth: hw,
+          zone: zoneMeta[i],
         });
         this.innerEdge.push(inner);
         this.outerEdge.push(outer);
@@ -3252,8 +3307,12 @@
             i % 3 === 0 ? 0 : i % 2 === 0 ? lateralSpread : -lateralSpread;
         }
 
-        const ox = pt.x + pt.nx * lateralPattern;
-        const oy = pt.y + pt.ny * lateralPattern;
+        const localHalf = pt.halfWidth || this.roadHalfWidth;
+        const localMaxSpread = Math.max(12, localHalf - 28);
+        const clampedLateral = clamp(lateralPattern, -localMaxSpread, localMaxSpread);
+
+        const ox = pt.x + pt.nx * clampedLateral;
+        const oy = pt.y + pt.ny * clampedLateral;
         orbs.push({
           id: i,
           x: ox,
@@ -3286,7 +3345,8 @@
         const idx = Math.floor(frac * n) % n;
         const pt = this.points[idx];
         const side = i % 2 === 0 ? -1 : 1;
-        const offset = side * Math.min(34, this.roadHalfWidth * 0.28);
+        const localHalf = pt.halfWidth || this.roadHalfWidth;
+        const offset = side * Math.min(34, localHalf * 0.28);
         const typeCfg = POWER_UP_TYPES[types[i]];
 
         powerUps.push({
@@ -3301,6 +3361,36 @@
         });
       }
       return powerUps;
+    }
+
+    /**
+     * Creates optional high-risk Storm-Energy collectibles on Cyberstorm tracks.
+     */
+    createStormBonusOrbs() {
+      if (!this.level.cyberstormZones) {
+        return [];
+      }
+      const n = this.points.length;
+      const placements = [
+        { frac: 0.25, side: 1 },
+        { frac: 0.34, side: -1 },
+        { frac: 0.65, side: 1 },
+        { frac: 0.92, side: -1 },
+      ];
+      return placements.map((cfg, idx) => {
+        const pt = this.points[Math.floor(cfg.frac * n) % n];
+        const localHalf = pt.halfWidth || this.roadHalfWidth;
+        const offset = cfg.side * Math.max(16, (localHalf - 28) * 0.72);
+        return {
+          id: idx,
+          x: pt.x + pt.nx * offset,
+          y: pt.y + pt.ny * offset,
+          radius: 15,
+          active: true,
+          respawnTimer: 0,
+          pulsePhase: idx * 1.15,
+        };
+      });
     }
 
     createObstacles() {
@@ -3325,18 +3415,18 @@
           { frac: 0.94, type: "patrol", speed: 1.4, phase: 3.1, span: 10, halfW: 22, halfH: 12 },
         ];
       } else if (this.level.index === 3) {
-        // Level 4 (Cyberstorm Run): 10 storm switchback blockers and lightning patrols
+        // Level 4 (Cyberstorm Run): 10 electrical barriers & storm-energy hazards outside safe zones
         configs = [
-          { frac: 0.11, type: "sweeper", speed: 2.35, phase: 0.2, halfW: 26, halfH: 12 },
-          { frac: 0.20, type: "sweeper", speed: 2.4, phase: 2.5, halfW: 26, halfH: 12 },
-          { frac: 0.29, type: "patrol", speed: 1.6, phase: 0.6, span: 13, halfW: 22, halfH: 13 },
-          { frac: 0.38, type: "sweeper", speed: 2.65, phase: 1.4, halfW: 28, halfH: 12 },
-          { frac: 0.48, type: "sweeper", speed: 2.55, phase: 3.9, halfW: 26, halfH: 12 },
-          { frac: 0.57, type: "patrol", speed: 1.65, phase: 2.3, span: 14, halfW: 22, halfH: 13 },
-          { frac: 0.67, type: "sweeper", speed: 2.75, phase: 0.8, halfW: 28, halfH: 12 },
-          { frac: 0.76, type: "sweeper", speed: 2.65, phase: 4.1, halfW: 28, halfH: 12 },
-          { frac: 0.86, type: "patrol", speed: 1.55, phase: 1.4, span: 12, halfW: 22, halfH: 13 },
-          { frac: 0.94, type: "sweeper", speed: 2.5, phase: 5.1, halfW: 26, halfH: 12 },
+          { frac: 0.14, type: "sweeper", kind: "electric_barrier", speed: 2.15, phase: 0.1, halfW: 25, halfH: 11 },
+          { frac: 0.21, type: "sweeper", kind: "electric_barrier", speed: 2.25, phase: 2.6, halfW: 24, halfH: 11 },
+          { frac: 0.29, type: "patrol", kind: "storm_anomaly", speed: 1.55, phase: 0.6, span: 11, halfW: 19, halfH: 19 },
+          { frac: 0.37, type: "sweeper", kind: "electric_barrier", speed: 2.45, phase: 1.4, halfW: 24, halfH: 11 },
+          { frac: 0.42, type: "sweeper", kind: "electric_barrier", speed: 2.35, phase: 3.9, halfW: 25, halfH: 11 },
+          { frac: 0.58, type: "patrol", kind: "storm_anomaly", speed: 1.6, phase: 2.1, span: 12, halfW: 19, halfH: 19 },
+          { frac: 0.66, type: "sweeper", kind: "electric_barrier", speed: 2.55, phase: 0.8, halfW: 24, halfH: 11 },
+          { frac: 0.73, type: "sweeper", kind: "electric_barrier", speed: 2.45, phase: 4.1, halfW: 24, halfH: 11 },
+          { frac: 0.90, type: "patrol", kind: "storm_anomaly", speed: 1.5, phase: 1.4, span: 10, halfW: 19, halfH: 19 },
+          { frac: 0.96, type: "sweeper", kind: "electric_barrier", speed: 2.3, phase: 5.0, halfW: 25, halfH: 11 },
         ];
       } else if (this.level.index === 4) {
         // Level 5 (Eclipse Overdrive): 12 high-speed championship eclipse blockers
@@ -3370,15 +3460,21 @@
       return configs.map((cfg, idx) => {
         const baseIdx = Math.floor(cfg.frac * n) % n;
         const pt = this.points[baseIdx];
+        const amp = Math.max(18, (pt.halfWidth || this.roadHalfWidth) - 32);
         return {
           id: idx,
           type: cfg.type,
+          kind: cfg.kind || "blocker",
           baseIdx,
           speed: cfg.speed,
           phase: cfg.phase,
           span: cfg.span || 0,
           halfW: cfg.halfW,
           halfH: cfg.halfH,
+          railX0: pt.x - pt.nx * amp,
+          railY0: pt.y - pt.ny * amp,
+          railX1: pt.x + pt.nx * amp,
+          railY1: pt.y + pt.ny * amp,
           x: pt.x,
           y: pt.y,
           angle: Math.atan2(pt.ny, pt.nx),
@@ -3431,15 +3527,21 @@
       return configs.map((cfg, idx) => {
         const baseIdx = Math.floor(cfg.frac * n) % n;
         const pt = this.points[baseIdx];
+        const amp = Math.max(18, (pt.halfWidth || this.roadHalfWidth) - 32);
         return {
           id: idx,
           type: cfg.type,
+          kind: cfg.kind || "blocker",
           baseIdx,
           speed: cfg.speed,
           phase: cfg.phase,
           span: cfg.span || 0,
           halfW: cfg.halfW,
           halfH: cfg.halfH,
+          railX0: pt.x - pt.nx * amp,
+          railY0: pt.y - pt.ny * amp,
+          railX1: pt.x + pt.nx * amp,
+          railY1: pt.y + pt.ny * amp,
           x: pt.x,
           y: pt.y,
           angle: Math.atan2(pt.ny, pt.nx),
@@ -3469,7 +3571,8 @@
 
         if (obs.type === "sweeper") {
           const pt = this.points[obs.baseIdx];
-          const offset = Math.sin(effectiveTime * obs.speed + obs.phase) * sweepAmplitude;
+          const localAmp = Math.max(18, (pt.halfWidth || this.roadHalfWidth) - 32);
+          const offset = Math.sin(effectiveTime * obs.speed + obs.phase) * localAmp;
           obs.x = pt.x + pt.nx * offset;
           obs.y = pt.y + pt.ny * offset;
           obs.angle = Math.atan2(pt.ty, pt.tx);
@@ -3484,9 +3587,10 @@
 
           const cx = pA.x + (pB.x - pA.x) * frac;
           const cy = pA.y + (pB.y - pA.y) * frac;
+          const localHalf = pA.halfWidth || this.roadHalfWidth;
           const laneWeave =
             Math.cos(effectiveTime * obs.speed * 1.4 + obs.phase) *
-            (this.roadHalfWidth * 0.45);
+            Math.max(16, localHalf * 0.42);
           obs.x = cx + pA.nx * laneWeave;
           obs.y = cy + pA.ny * laneWeave;
           obs.angle = Math.atan2(pA.ty, pA.tx);
@@ -3809,6 +3913,7 @@
       this.trackIndex = spawn.trackIndex;
       this.progress = spawn.trackIndex / this.track.points.length;
       this.prevProgress = this.progress;
+      this.currentZone = "normal";
       this.updateRearWheelPositions();
     }
 
@@ -3897,11 +4002,18 @@
         forwardSpeed += 540 * dt;
       }
 
+      const zoneBrakeMult =
+        this.currentZone === "wet"
+          ? 0.94
+          : this.currentZone === "safe"
+            ? 1.04
+            : 1.0;
+
       if (brake > 0) {
         if (forwardSpeed > 25) {
-          forwardSpeed = Math.max(0, forwardSpeed - 980 * weather.brakeMult * dt);
+          forwardSpeed = Math.max(0, forwardSpeed - 980 * weather.brakeMult * zoneBrakeMult * dt);
         } else {
-          forwardSpeed = Math.max(-190, forwardSpeed - 340 * weather.brakeMult * dt);
+          forwardSpeed = Math.max(-190, forwardSpeed - 340 * weather.brakeMult * zoneBrakeMult * dt);
         }
       }
 
@@ -3920,9 +4032,15 @@
         forwardSpeed -= (forwardSpeed - maxForwardSpeed) * Math.min(1, 5.5 * dt);
       }
 
+      const zoneGripMult =
+        this.currentZone === "wet"
+          ? 0.88
+          : this.currentZone === "safe"
+            ? 1.06
+            : 1.0;
       const baseLateralGrip = initiatingSlide ? 3.1 : steerInput === 0 ? 11.5 : 10.5;
       const lateralGrip =
-        baseLateralGrip * difficulty.gripAssistMult * weather.gripMult;
+        baseLateralGrip * difficulty.gripAssistMult * weather.gripMult * zoneGripMult;
       lateralSpeed *= Math.exp(-lateralGrip * dt);
 
       const maxLateral = Math.max(85, Math.abs(forwardSpeed) * 0.68);
@@ -3980,7 +4098,10 @@
       this.prevProgress = this.progress;
       this.progress = closest.progress;
 
-      const maxOffset = this.track.roadHalfWidth - this.radius;
+      const curPt = this.track.points[closest.index];
+      this.currentZone = (curPt && curPt.zone) || "normal";
+      const localHalfWidth = (curPt && curPt.halfWidth) || this.track.roadHalfWidth;
+      const maxOffset = localHalfWidth - this.radius;
       if (closest.dist > maxOffset && closest.dist > 0.0001) {
         const outX = closest.dx / closest.dist;
         const outY = closest.dy / closest.dist;
@@ -4399,8 +4520,10 @@
       this.drawGroundLightPanels(ctx, level, envTime);
       this.drawRoadsideBuildings(ctx, level, envTime);
       this.drawTrack(ctx, level, sim);
+      this.drawLightningZones(ctx, sim.lightningZones, sim.visualTime);
       this.drawTireMarks(ctx, sim.tireMarks);
       this.drawCollectibles(ctx, sim.collectibles, sim.visualTime);
+      this.drawStormBonusOrbs(ctx, sim.stormOrbs, sim.visualTime);
       this.drawPowerUps(ctx, sim.powerUps, sim.visualTime);
       this.drawObstacles(ctx, sim.obstacles, sim.visualTime);
       this.drawRings(ctx, sim.rings);
@@ -4565,6 +4688,40 @@
         ctx.stroke(this.track.centerPath);
       }
 
+      if (level.cyberstormZones) {
+        const zPts = this.track.points;
+        const zTime = sim ? sim.visualTime || 0 : 0;
+        for (let i = 0; i < zPts.length; i += 3) {
+          const zp = zPts[i];
+          const zHw = zp.halfWidth || this.track.roadHalfWidth;
+          if (zp.zone === "wet") {
+            const wave = 0.72 + 0.28 * Math.sin(zTime * 4 + i * 0.4);
+            ctx.save();
+            ctx.translate(zp.x + Math.sin(i) * 14, zp.y + Math.cos(i) * 14);
+            ctx.rotate(Math.atan2(zp.ty, zp.tx));
+            ctx.scale(1, 0.28);
+            ctx.fillStyle = `rgba(0, 212, 255, ${(0.11 * wave).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(0, 0, zHw * 0.56, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          } else if (zp.zone === "safe") {
+            ctx.save();
+            ctx.translate(zp.x, zp.y);
+            ctx.rotate(Math.atan2(zp.ty, zp.tx));
+            ctx.strokeStyle = "rgba(0, 255, 179, 0.28)";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(-8, -zHw * 0.76);
+            ctx.lineTo(12, -zHw * 0.76);
+            ctx.moveTo(-8, zHw * 0.76);
+            ctx.lineTo(12, zHw * 0.76);
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
+      }
+
       ctx.strokeStyle = "rgba(220, 242, 255, 0.16)";
       ctx.lineWidth = 2.5;
       ctx.setLineDash([20, 24]);
@@ -4593,7 +4750,7 @@
       }
 
       const startPt = pts[0];
-      const hw = this.track.roadHalfWidth;
+      const hw = startPt.halfWidth || this.track.roadHalfWidth;
       ctx.save();
       ctx.translate(startPt.x, startPt.y);
       ctx.rotate(Math.atan2(startPt.ty, startPt.tx));
@@ -4612,6 +4769,19 @@
             cellSize
           );
         }
+      }
+      if (level.requiresFinishGate && sim && sim.finishGateActive) {
+        const pulse = 0.7 + 0.3 * Math.sin((sim.visualTime || 0) * 8);
+        ctx.strokeStyle = `rgba(238, 246, 255, ${pulse.toFixed(3)})`;
+        ctx.lineWidth = 4;
+        ctx.strokeRect(-14, -hw + 2, 28, (hw - 2) * 2);
+        ctx.fillStyle = "#00f5ff";
+        ctx.font = '700 11px "Cascadia Code", Consolas, monospace';
+        ctx.textAlign = "center";
+        ctx.save();
+        ctx.rotate(Math.PI * 0.5);
+        ctx.fillText("FINISH GATE", 0, -20);
+        ctx.restore();
       }
       ctx.restore();
 
@@ -5227,20 +5397,156 @@
       ctx.restore();
     }
 
+    drawLightningZones(ctx, zones, time) {
+      if (!zones || zones.length === 0) return;
+      const hiContrast = this.visualSettings.highContrastHud;
+      const vfxScale = this.getEffectiveVfx();
+      const reduceMotion = this.visualSettings.reducedMotion;
+
+      ctx.save();
+      for (let i = 0; i < zones.length; i += 1) {
+        const z = zones[i];
+        if (z.state === "idle") continue;
+        const r = z.radius || 44;
+
+        ctx.save();
+        ctx.translate(z.x, z.y);
+
+        if (z.state === "warning") {
+          const frac = clamp(1 - z.timer / Math.max(0.01, z.warningDuration), 0, 1);
+          const pulse = reduceMotion ? 0.85 : 0.65 + 0.35 * Math.sin(time * 16 + i);
+          ctx.fillStyle = hiContrast
+            ? "rgba(255, 255, 0, 0.22)"
+            : `rgba(0, 212, 255, ${(0.18 * pulse).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = hiContrast ? "#ffff00" : "#eef6ff";
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([7, 5]);
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          // Contracting countdown ring telegraphs exact strike moment
+          ctx.strokeStyle = hiContrast ? "#00ffff" : "#00d4ff";
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.arc(0, 0, Math.max(6, r * (1 - frac * 0.82)), 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = hiContrast ? "#ffff00" : "#eef6ff";
+          ctx.font = '700 10px "Cascadia Code", Consolas, monospace';
+          ctx.textAlign = "center";
+          ctx.fillText(`⚡ ${z.timer.toFixed(1)}S`, 0, -r - 6);
+        } else if (z.state === "strike") {
+          const intensity = clamp(z.timer / 0.34, 0.2, 1);
+          ctx.fillStyle = `rgba(238, 246, 255, ${(0.55 * intensity * Math.max(0.4, vfxScale)).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 1.12, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = hiContrast ? "#ffff00" : "#00d4ff";
+          ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          ctx.arc(0, 0, r * (1.05 + (1 - intensity) * 0.35), 0, Math.PI * 2);
+          ctx.stroke();
+
+          if (!reduceMotion && vfxScale > 0.1) {
+            ctx.strokeStyle = "#eef6ff";
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(-10, -r * 1.6);
+            ctx.lineTo(8, -r * 0.8);
+            ctx.lineTo(-5, -r * 0.25);
+            ctx.lineTo(4, 6);
+            ctx.stroke();
+          }
+        }
+
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    drawStormBonusOrbs(ctx, stormOrbs, time) {
+      if (!stormOrbs || stormOrbs.length === 0) return;
+      const vfxScale = this.getEffectiveVfx();
+      const reduceMotion = this.visualSettings.reducedMotion;
+      ctx.save();
+      for (let i = 0; i < stormOrbs.length; i += 1) {
+        const orb = stormOrbs[i];
+        if (!orb.active) continue;
+
+        const phase = orb.pulsePhase || 0;
+        const pulse = reduceMotion ? 1 : 1 + 0.14 * Math.sin(time * 5.2 + phase);
+        const r = orb.radius * pulse;
+
+        ctx.save();
+        ctx.translate(orb.x, orb.y);
+        ctx.fillStyle = `rgba(157, 78, 221, ${(0.24 * Math.max(0.45, vfxScale)).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.85, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.rotate((reduceMotion ? 0 : time * 3.1) + phase);
+        ctx.strokeStyle = "#eef6ff";
+        ctx.fillStyle = "#9d4edd";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 0.82);
+        ctx.lineTo(r * 0.62, 0);
+        ctx.lineTo(0, r * 0.82);
+        ctx.lineTo(-r * 0.62, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#eef6ff";
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.24, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
     drawObstacles(ctx, obstacles, time) {
       if (!obstacles || obstacles.length === 0) return;
       const glowMult = this.getGlowMultiplier();
+      const hiContrast = this.visualSettings.highContrastHud;
 
       ctx.save();
       for (let i = 0; i < obstacles.length; i += 1) {
         const obs = obstacles[i];
+        const isElectricBarrier = obs.kind === "electric_barrier";
+        const isStormAnomaly = obs.kind === "storm_anomaly";
+
+        if (isElectricBarrier && obs.railX0 !== undefined) {
+          ctx.strokeStyle = hiContrast
+            ? "rgba(0, 255, 255, 0.5)"
+            : "rgba(0, 212, 255, 0.26)";
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([6, 6]);
+          ctx.beginPath();
+          ctx.moveTo(obs.railX0, obs.railY0);
+          ctx.lineTo(obs.railX1, obs.railY1);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
 
         const tLen = obs.trail.length;
         for (let t = 0; t < tLen; t += 1) {
           const idx = (obs.trailHead + t) % tLen;
           const tp = obs.trail[idx];
-          const alpha = ((t + 1) / tLen) * 0.2;
-          ctx.fillStyle = `rgba(255, 40, 120, ${alpha.toFixed(3)})`;
+          const alpha = ((t + 1) / tLen) * 0.22;
+          ctx.fillStyle = isElectricBarrier
+            ? `rgba(0, 212, 255, ${alpha.toFixed(3)})`
+            : isStormAnomaly
+              ? `rgba(157, 78, 221, ${alpha.toFixed(3)})`
+              : `rgba(255, 40, 120, ${alpha.toFixed(3)})`;
           ctx.beginPath();
           ctx.arc(tp.x, tp.y, 8, 0, Math.PI * 2);
           ctx.fill();
@@ -5252,28 +5558,84 @@
 
         const pulse = 0.72 + 0.28 * Math.sin(time * 7 + obs.phase);
 
-        ctx.fillStyle = `rgba(255, 30, 120, ${(0.18 * pulse).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(0, 0, obs.halfW * 1.45, 0, Math.PI * 2);
-        ctx.fill();
+        if (isElectricBarrier) {
+          ctx.fillStyle = `rgba(0, 212, 255, ${(0.18 * pulse).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(0, 0, obs.halfW * 1.45, 0, Math.PI * 2);
+          ctx.fill();
 
-        ctx.shadowColor = "#ff1e7a";
-        ctx.shadowBlur = 14 * glowMult;
-        ctx.fillStyle = "#26081a";
-        ctx.strokeStyle = "#ff2a85";
-        ctx.lineWidth = 2.2;
-        ctx.fillRect(-obs.halfW, -obs.halfH, obs.halfW * 2, obs.halfH * 2);
-        ctx.strokeRect(-obs.halfW, -obs.halfH, obs.halfW * 2, obs.halfH * 2);
-        ctx.shadowBlur = 0;
+          ctx.shadowColor = hiContrast ? "#00ffff" : "#00d4ff";
+          ctx.shadowBlur = hiContrast ? 0 : 14 * glowMult;
+          ctx.fillStyle = "#08142e";
+          ctx.strokeStyle = hiContrast ? "#ffff00" : "#00d4ff";
+          ctx.lineWidth = 2.4;
+          ctx.fillRect(-obs.halfW, -obs.halfH, obs.halfW * 2, obs.halfH * 2);
+          ctx.strokeRect(-obs.halfW, -obs.halfH, obs.halfW * 2, obs.halfH * 2);
+          ctx.shadowBlur = 0;
 
-        ctx.fillStyle = `rgba(255, 110, 190, ${pulse.toFixed(3)})`;
-        ctx.fillRect(-obs.halfW + 5, -3, obs.halfW * 2 - 10, 6);
+          // Crackling storm-white core beam
+          ctx.fillStyle = `rgba(238, 246, 255, ${pulse.toFixed(3)})`;
+          ctx.fillRect(-obs.halfW + 5, -2.5, obs.halfW * 2 - 10, 5);
 
-        ctx.fillStyle = "#ff00cc";
-        ctx.beginPath();
-        ctx.arc(-obs.halfW, 0, 4, 0, Math.PI * 2);
-        ctx.arc(obs.halfW, 0, 4, 0, Math.PI * 2);
-        ctx.fill();
+          ctx.fillStyle = "#eef6ff";
+          ctx.beginPath();
+          ctx.arc(-obs.halfW, 0, 4.5, 0, Math.PI * 2);
+          ctx.arc(obs.halfW, 0, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (isStormAnomaly) {
+          const r = obs.halfW;
+          ctx.strokeStyle = hiContrast ? "#ffff00" : `rgba(238, 246, 255, ${(0.45 * pulse).toFixed(3)})`;
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.arc(0, 0, r * 1.38, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.rotate(time * 2.6 + obs.phase);
+          ctx.shadowColor = "#9d4edd";
+          ctx.shadowBlur = hiContrast ? 0 : 14 * glowMult;
+          ctx.fillStyle = "#1d0936";
+          ctx.strokeStyle = hiContrast ? "#00ffff" : "#a855f7";
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(0, -r);
+          ctx.lineTo(r, 0);
+          ctx.lineTo(0, r);
+          ctx.lineTo(-r, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+
+          ctx.fillStyle = "#eef6ff";
+          ctx.beginPath();
+          ctx.arc(0, 0, 5 * pulse, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = `rgba(255, 30, 120, ${(0.18 * pulse).toFixed(3)})`;
+          ctx.beginPath();
+          ctx.arc(0, 0, obs.halfW * 1.45, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.shadowColor = "#ff1e7a";
+          ctx.shadowBlur = 14 * glowMult;
+          ctx.fillStyle = "#26081a";
+          ctx.strokeStyle = "#ff2a85";
+          ctx.lineWidth = 2.2;
+          ctx.fillRect(-obs.halfW, -obs.halfH, obs.halfW * 2, obs.halfH * 2);
+          ctx.strokeRect(-obs.halfW, -obs.halfH, obs.halfW * 2, obs.halfH * 2);
+          ctx.shadowBlur = 0;
+
+          ctx.fillStyle = `rgba(255, 110, 190, ${pulse.toFixed(3)})`;
+          ctx.fillRect(-obs.halfW + 5, -3, obs.halfW * 2 - 10, 6);
+
+          ctx.fillStyle = "#ff00cc";
+          ctx.beginPath();
+          ctx.arc(-obs.halfW, 0, 4, 0, Math.PI * 2);
+          ctx.arc(obs.halfW, 0, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
         ctx.restore();
       }
@@ -6270,6 +6632,7 @@
         missionBarWrap: document.getElementById("hud-mission-bar-wrap"),
         gamepadText: document.getElementById("hud-gamepad"),
         weatherText: document.getElementById("hud-weather"),
+        stormAlertText: document.getElementById("hud-storm-alert"),
 
         cardObjective: document.getElementById("hud-card-objective"),
         cardLives: document.getElementById("hud-card-lives"),
@@ -6277,6 +6640,7 @@
         cardTimer: document.getElementById("hud-card-timer"),
         cardBoost: document.getElementById("hud-card-boost"),
         cardWeather: document.getElementById("hud-card-weather"),
+        cardStorm: document.getElementById("hud-card-storm"),
         cardGamepad: document.getElementById("hud-card-gamepad"),
 
         menuSelectedLevel: document.getElementById("menu-selected-level"),
@@ -7691,6 +8055,8 @@
       let objStr = `${sim.energyCollected} / ${level.energyTarget}`;
       if (tutorialActive) {
         objStr = `STEP ${sim.tutorialStep || 1}/6`;
+      } else if (modeId === "campaign" && level.requiresFinishGate && sim.finishGateActive) {
+        objStr = `FINISH (${sim.energyCollected}/${level.energyTarget})`;
       } else if (modeId === "time_trial") {
         objStr = `${Math.min(GAME_MODES.time_trial.targetLaps, sim.lapsCompleted)} / ${GAME_MODES.time_trial.targetLaps} LAPS`;
       } else if (modeId === "survival") {
@@ -7748,6 +8114,26 @@
       if (cache.lowTimePulse !== lowTimePulse) {
         cache.lowTimePulse = lowTimePulse;
         this.el.cardTimer.classList.toggle("is-danger-pulse", lowTimePulse);
+      }
+
+      if (this.el.cardStorm) {
+        const showStormCard = Boolean(level && level.cyberstormZones && !tutorialActive);
+        if (cache.showStormCard !== showStormCard) {
+          cache.showStormCard = showStormCard;
+          this.el.cardStorm.hidden = !showStormCard;
+        }
+        if (showStormCard) {
+          const stormState = sim.stormAlertState || "clear";
+          const stormMsg = sim.stormAlertText || "CLEAR RUN";
+          const stormKey = `${stormState}:${stormMsg}`;
+          if (cache.stormKey !== stormKey) {
+            cache.stormKey = stormKey;
+            this.el.cardStorm.dataset.stormState = stormState;
+            if (this.el.stormAlertText) {
+              this.el.stormAlertText.textContent = stormMsg;
+            }
+          }
+        }
       }
 
       const boostRounded = Math.round(sim.boostEnergy);
@@ -7995,6 +8381,16 @@
           { nx: 0.66, ny: 0.78 },
         ],
         collectibles: [],
+        stormOrbs: [],
+        stormOrbsCollected: 0,
+        finishGateActive: false,
+        stormAlertState: "clear",
+        stormAlertText: "CLEAR RUN",
+        lightningZones: [
+          { state: "idle", timer: 1.4, warningDuration: 1.8, radius: 44, x: 0, y: 0, trackIdx: 0 },
+          { state: "idle", timer: 2.8, warningDuration: 1.8, radius: 44, x: 0, y: 0, trackIdx: 0 },
+          { state: "idle", timer: 4.1, warningDuration: 1.8, radius: 44, x: 0, y: 0, trackIdx: 0 },
+        ],
         powerUps: [],
         activePowerUp: null,
         powerUpCooldown: 0,
@@ -8094,6 +8490,12 @@
             }
             if (this.gameMode === "campaign") {
               this.achievementManager.recordDriftCombo(pts, cleanDrift);
+              if (this.currentLevelIndex === 3 && cleanDrift && pts >= 40) {
+                const stormDriftBonus = 75;
+                this.sim.score += stormDriftBonus;
+                this.sim.levelScore += stormDriftBonus;
+                this.spawnPopup(dx, dy - 18, `CLEAN STORM DRIFT +${stormDriftBonus}`, "0, 212, 255");
+              }
               this.sim.sessionBestDrift = Math.max(this.sim.sessionBestDrift, pts);
               const driftEval = this.recordsManager.evaluateDrift(
                 this.currentLevelIndex,
@@ -8709,6 +9111,10 @@
       this.sim.timeRemaining = this.getEffectiveTimeLimit(level);
       this.sim.boostEnergy = 50;
       this.sim.energyCollected = 0;
+      this.sim.stormOrbsCollected = 0;
+      this.sim.finishGateActive = false;
+      this.sim.stormAlertState = level.cyberstormZones ? "safe" : "clear";
+      this.sim.stormAlertText = level.cyberstormZones ? "SAFE LAUNCH" : "CLEAR RUN";
       this.sim.lives = maxLives;
       this.sim.gameOverReason = "";
       this.syncActiveMissionToSim();
@@ -8725,7 +9131,13 @@
       this.setWeatherCondition(initialWeatherId, initialWeatherId !== "dry");
 
       this.sim.collectibles = track.createEnergyCollectibles(diff);
+      this.sim.stormOrbs = this.tutorial.active ? [] : track.createStormBonusOrbs();
       this.sim.powerUps = this.tutorial.active ? [] : track.createPowerUps();
+      const lzList = this.sim.lightningZones;
+      for (let i = 0; i < lzList.length; i += 1) {
+        lzList[i].state = "idle";
+        lzList[i].timer = 1.6 + i * 1.4;
+      }
       this.sim.activePowerUp = null;
       this.sim.powerUpCooldown = 0;
       this.sim.ghostEnabled =
@@ -9640,6 +10052,18 @@
         }
       }
       this.updateCollectibles(dt, level, diff);
+      if (this.stateMachine.is(GAME_STATES.PLAYING) && !this.tutorial.active) {
+        if (this.updateStormBonusOrbs(dt, level, diff)) {
+          return;
+        }
+        if (this.updateLightningZones(dt, level, diff, maxLives)) {
+          return;
+        }
+        this.updateStormHUDStatus(level);
+        if (this.checkFinishGateCompletion(level)) {
+          return;
+        }
+      }
       if (this.stateMachine.is(GAME_STATES.PLAYING)) {
         this.updateWeatherSystem(dt, level);
       }
@@ -10137,7 +10561,9 @@
         // 3. Reliable Track-Boundary Enforcement
         const afterClosest = track.findClosestPoint(ai.x, ai.y, ai.trackIndex);
         if (afterClosest) {
-          const maxOffset = track.roadHalfWidth - ai.radius - 4;
+          const aiPt = track.points[afterClosest.index];
+          const localHw = (aiPt && aiPt.halfWidth) || track.roadHalfWidth;
+          const maxOffset = localHw - ai.radius - 4;
           if (afterClosest.dist > maxOffset && afterClosest.dist > 0.0001) {
             const outX = afterClosest.dx / afterClosest.dist;
             const outY = afterClosest.dy / afterClosest.dist;
@@ -10330,8 +10756,22 @@
             this.sim.gameMode === "campaign" &&
             this.sim.energyCollected >= level.energyTarget
           ) {
-            this.handleObjectiveComplete(level);
-            return;
+            if (level.requiresFinishGate) {
+              if (!this.sim.finishGateActive) {
+                this.sim.finishGateActive = true;
+                this.spawnRing(this.car.x, this.car.y, "238, 246, 255", 76);
+                this.spawnPopup(
+                  this.car.x,
+                  this.car.y - 24,
+                  "FINISH GATE OPEN! CROSS START/FINISH",
+                  "0, 212, 255"
+                );
+                this.audio.playCorePickup();
+              }
+            } else {
+              this.handleObjectiveComplete(level);
+              return;
+            }
           }
           if (
             !this.tutorial.active &&
@@ -10380,6 +10820,178 @@
       }
     }
 
+    updateStormBonusOrbs(dt, level, diff = DIFFICULTY_PROFILES.normal) {
+      const orbs = this.sim.stormOrbs;
+      if (!orbs || orbs.length === 0) return false;
+      const hitRadius = this.car.radius + diff.pickupMargin;
+      const hasMultiplier =
+        this.sim.activePowerUp && this.sim.activePowerUp.id === "multiplier";
+      const pts = hasMultiplier ? 500 : 250;
+
+      for (let i = 0; i < orbs.length; i += 1) {
+        const orb = orbs[i];
+        if (!orb.active) {
+          orb.respawnTimer -= dt;
+          if (orb.respawnTimer <= 0) orb.active = true;
+          continue;
+        }
+        const dx = this.car.x - orb.x;
+        const dy = this.car.y - orb.y;
+        const rSum = hitRadius + orb.radius;
+        if (dx * dx + dy * dy <= rSum * rSum) {
+          orb.active = false;
+          orb.respawnTimer = 8.0;
+          this.sim.stormOrbsCollected += 1;
+          this.sim.boostEnergy = Math.min(100, this.sim.boostEnergy + 35);
+          this.sim.score += pts;
+          this.sim.levelScore += pts;
+          this.hud.triggerBoostPulse();
+          this.hud.triggerScorePulse();
+          this.audio.playCorePickup();
+          this.spawnRing(orb.x, orb.y, "157, 78, 221", 62);
+          this.spawnPopup(orb.x, orb.y, `STORM CHARGE +${pts}`, "238, 246, 255");
+        }
+      }
+      return false;
+    }
+
+    updateLightningZones(dt, level, diff = DIFFICULTY_PROFILES.normal, maxLives = level.lives) {
+      const zones = this.sim.lightningZones;
+      if (!level || !level.cyberstormZones || !this.hasActiveObstacles(level) || !zones) {
+        return false;
+      }
+      const track = this.getActiveTrack();
+      const pts = track.points;
+      const n = pts.length;
+      const warningDur = diff.id === "easy" ? 2.1 : diff.id === "hard" ? 1.55 : 1.8;
+
+      for (let i = 0; i < zones.length; i += 1) {
+        const z = zones[i];
+        z.timer -= dt;
+        if (z.state === "idle") {
+          if (z.timer <= 0) {
+            // Select non-safe candidate point well ahead or offset from player so warnings are always fair
+            let chosenIdx = ((this.car.trackIndex || 0) + 26 + i * 38) % n;
+            for (let attempt = 0; attempt < 8; attempt += 1) {
+              const cand = (chosenIdx + attempt * 7) % n;
+              if (pts[cand] && pts[cand].zone !== "safe") {
+                chosenIdx = cand;
+                break;
+              }
+            }
+            const pt = pts[chosenIdx];
+            const hw = (pt.halfWidth || track.roadHalfWidth) * 0.45;
+            const lat = ((i % 2 === 0 ? 1 : -1) * 0.65) * hw;
+            z.trackIdx = chosenIdx;
+            z.x = pt.x + pt.nx * lat;
+            z.y = pt.y + pt.ny * lat;
+            z.warningDuration = warningDur;
+            z.timer = warningDur;
+            z.state = "warning";
+          }
+        } else if (z.state === "warning") {
+          if (z.timer <= 0) {
+            z.state = "strike";
+            z.timer = 0.34;
+            this.spawnRing(z.x, z.y, "0, 212, 255", 56);
+
+            const dx = this.car.x - z.x;
+            const dy = this.car.y - z.y;
+            const hitR = z.radius + this.car.radius * 0.7;
+            if (dx * dx + dy * dy <= hitR * hitR && this.car.invulnTimer <= 0) {
+              this.sim.runCollisions += 1;
+              if (this.sim.activePowerUp && this.sim.activePowerUp.id === "shield") {
+                this.sim.activePowerUp = null;
+                this.car.invulnTimer = 1.1;
+                this.audio.playWallHit();
+                this.spawnPopup(this.car.x, this.car.y, "SHIELD GROUNDED STRIKE!", "0, 255, 157");
+              } else {
+                this.sim.lives -= 1;
+                this.car.invulnTimer = 1.4;
+                if (this.settings.data.screenShake && !this.settings.data.reducedMotion) {
+                  this.sim.screenShake = 0.4;
+                }
+                this.hud.triggerLivesPulse();
+                this.audio.playBlockerHit();
+                this.spawnPopup(this.car.x, this.car.y, "LIGHTNING HIT  -1 LIFE", "0, 212, 255");
+                if (this.sim.lives <= 0) {
+                  this.sim.gameOverReason = "ELECTROMAGNETIC OVERLOAD";
+                  this.hud.updateTelemetry(this.sim, level, false, maxLives);
+                  this.stateMachine.transition(GAME_STATES.GAME_OVER);
+                  return true;
+                }
+              }
+            }
+          }
+        } else if (z.state === "strike") {
+          if (z.timer <= 0) {
+            z.state = "idle";
+            z.timer = 2.0 + Math.random() * 1.4;
+          }
+        }
+      }
+      return false;
+    }
+
+    updateStormHUDStatus(level) {
+      if (!level || !level.cyberstormZones) return;
+      if (this.sim.finishGateActive) {
+        this.sim.stormAlertState = "finish";
+        this.sim.stormAlertText = "FINISH GATE OPEN";
+        return;
+      }
+      // Check nearest active warning zone to player
+      const zones = this.sim.lightningZones;
+      for (let i = 0; i < zones.length; i += 1) {
+        const z = zones[i];
+        if (z.state === "warning") {
+          const distSq = (this.car.x - z.x) ** 2 + (this.car.y - z.y) ** 2;
+          if (distSq <= 420 * 420) {
+            this.sim.stormAlertState = "warning";
+            this.sim.stormAlertText = `⚡ STRIKE ${z.timer.toFixed(1)}S`;
+            return;
+          }
+        }
+      }
+      const zone = this.car.currentZone || "normal";
+      if (zone === "safe") {
+        this.sim.stormAlertState = "safe";
+        this.sim.stormAlertText = "SAFE ZONE";
+      } else if (zone === "wet") {
+        this.sim.stormAlertState = "wet";
+        this.sim.stormAlertText = "WET SLICK";
+      } else if (zone === "narrow") {
+        this.sim.stormAlertState = "narrow";
+        this.sim.stormAlertText = "NARROW CHICANE";
+      } else {
+        this.sim.stormAlertState = "clear";
+        this.sim.stormAlertText = "STORM ACTIVE";
+      }
+    }
+
+    checkFinishGateCompletion(level) {
+      if (
+        !level ||
+        !level.requiresFinishGate ||
+        this.sim.gameMode !== "campaign" ||
+        !this.sim.finishGateActive
+      ) {
+        return false;
+      }
+      const p = this.car.progress;
+      const prev = this.car.prevProgress;
+      const wrapped = prev > 0.72 && p < 0.24;
+      const startPt = this.getActiveTrack().points[0];
+      const hw = (startPt && startPt.halfWidth) || level.roadHalfWidth;
+      const nearFinish =
+        startPt && Math.hypot(this.car.x - startPt.x, this.car.y - startPt.y) <= hw + 18;
+      if (wrapped || nearFinish) {
+        this.handleObjectiveComplete(level);
+        return true;
+      }
+      return false;
+    }
+
     handleObjectiveComplete(level) {
       this.updateActiveMission(0, true);
       const progResult = this.campaignProgress.completeLevel(level.index);
@@ -10404,7 +11016,21 @@
       if (level.index < LEVELS.length - 1) {
         const timeBonus =
           level.timerMode === "countdown" ? Math.round(this.sim.timeRemaining * 10) : 0;
-        const levelBonus = baseReward + timeBonus;
+        let survivorBonus = 0;
+        let cleanDrivingBonus = 0;
+        if (level.index === 3) {
+          survivorBonus =
+            250 +
+            Math.max(0, this.sim.lives) * 120 +
+            (this.sim.stormOrbsCollected || 0) * 100;
+          cleanDrivingBonus =
+            this.sim.runCollisions === 0
+              ? 400
+              : this.sim.runCollisions <= 2
+                ? 150
+                : 0;
+        }
+        const levelBonus = baseReward + timeBonus + survivorBonus + cleanDrivingBonus;
         this.sim.score += levelBonus;
         this.sim.levelScore += levelBonus;
         this.recordCompletedReplay(level);
@@ -10414,6 +11040,12 @@
           this.sim.levelScore,
           this.sim.sessionBestDrift
         );
+        if (level.index === 3) {
+          this.sim.newRecordBadges.push(`STORM SURVIVOR +${survivorBonus}`);
+          if (cleanDrivingBonus > 0) {
+            this.sim.newRecordBadges.push(`CLEAN DRIVER +${cleanDrivingBonus}`);
+          }
+        }
         if (this.sim.newDriftRecordThisRun) {
           this.sim.newRecordBadges.push("NEW DRIFT RECORD!");
         }

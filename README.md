@@ -188,11 +188,11 @@ Upgrades visual polish while preserving **NEON DRIFT**'s cyan/magenta palette an
 - **Timer**: **68-second countdown timer** (Normal).
 - **Objective**: Collect **12 Energy Cores** across triple-frequency chicane drift lines to unlock Level 4 (`LEVEL_COMPLETE`).
 
-### Level 04 — CYBERSTORM RUN
-- **Track**: High-speed vertical thunderbolt switchback expressway (`#081126`) with active lightning, wet storm physics (`86%–82%` grip), and staggered blocker lanes.
-- **Hazards**: 10 fast moving storm blockers, 3 AI rivals, and **3 Lives**.
-- **Timer**: **65-second countdown timer** (Normal).
-- **Objective**: Collect **14 Energy Cores** on zigzag switchback racing lines to unlock Level 5 (`LEVEL_COMPLETE`).
+### Level 04 — CYBERSTORM RUN (`Very Hard`)
+- **Track**: Electrical storm city circuit (`#060414` / `#110a26`) combining wide **Safe Recovery Zones**, high-speed acceleration straightaways, **Narrow Technical Chicanes**, reflective **Wet Hydroplane Zones**, storm lighting, rain, and optional lightning.
+- **Hazards & Storm Mechanics**: `10` predictable **Electrical Hazard Barriers** and **Storm-Energy Obstacles** (strictly outside safe zones), temporary **Lightning Strike Warning Zones** (`1.55s–2.1s` visible telegraph before discharge), **3 AI rivals**, and **3 Lives**.
+- **Optional & Mandatory Goals**: Collect **12 Energy Cores** (`16` active on track) plus up to `4` optional overcharged **Storm-Energy Collectibles** (`+250` score & `+35%` boost), then cross the unlocked **Finish Gate** before the **70-second countdown** expires.
+- **Rewards & Unlocking**: Awards **Completion Bonus**, **Storm-Survivor Bonus**, **Clean-Driving Bonus**, and **Clean Storm Drift** bonuses integrated into Score, Personal Records, and Achievements; completing Level 04 unlocks **Level 05 — ECLIPSE OVERDRIVE**.
 
 ### Level 05 — ECLIPSE OVERDRIVE
 - **Track**: Championship solar-eclipse tri-lobe corona circuit (`#140a1a`) with concentric corona rings and mist-to-storm weather shifts.
