@@ -107,13 +107,13 @@ Accessible from the **Main Menu** and **Pause Menu** (`Records`), stored locally
 - **Confirmed Reset**: Clearing saved records requires an explicit two-step inline confirmation dialog before deleting stored telemetry.
 
 ### Achievement & Trophy System
-Unlock 10 persistent trophies stored locally in `localStorage` (`neonDriftAchievements`) and viewable anytime from the **Main Menu** or **Pause Menu** (`Trophies`):
+Unlock 11 persistent trophies stored locally in `localStorage` (`neonDriftAchievements`) and viewable anytime from the **Main Menu** or **Pause Menu** (`Trophies`):
 - **First Victory** (`Bronze`): Clear your first Neon Drift sector.
 - **Perfect Drift** (`Silver`): Finish a clean `250+` point drift combo with no wall collisions.
 - **Core Collector** (`Silver`): Collect `25` Energy Cores across real races.
-- **Untouchable** (`Gold`): Clear any obstacle challenge sector (Levels 02–04) with `0` collisions.
+- **Untouchable** (`Gold`): Clear any obstacle challenge sector (Levels 02–05) with `0` collisions.
 - **Boost Master** (`Silver`): Sustain Nitro Boost for `10.0s` cumulative in real races.
-- **Sector Completion & Mastery Trophies**: `Training Graduate` (L01), `Neon Challenger` (L02), `Helix Striker` (L03), `Quantum Victor` (L04), and `Neon Grandmaster` (all 4 sectors cleared).
+- **Sector Completion & Mastery Trophies**: `Training Graduate` (L01), `Neon Challenger` (L02), `Pulse Striker` (L03), `Storm Survivor` (L04), `Eclipse Champion` (L05), and `Neon Grandmaster` (all 5 sectors cleared).
 - **Live Toast Queue**: Queued gold achievement notification banners announce unlocks in real time without unlocking during tutorials or invalid runs.
 
 ### Vehicle Garage & Customization
@@ -126,14 +126,14 @@ Accessible from the **Main Menu** (`Garage`), letting you customize vehicle appe
 
 ### Alternative Game Modes
 Accessible from the **Main Menu** and **Pause Menu** (`Game Modes`), offering 4 distinct challenges alongside the untouched original **Campaign**:
-- **Campaign (Default)**: Original progressive campaign starting at Level 01 (`DRIFT TRAINING`) through Level 04 (`QUANTUM OVERDRIVE`).
+- **Campaign (Default)**: 5-level progressive campaign starting at Level 01 (`DRIFT TRAINING`) through Level 05 (`ECLIPSE OVERDRIVE`), with sequential unlock progression persisted in `localStorage` (`neonDriftCampaignProgress`).
 - **Time Trial**: Obstacle-free `3-Lap` sprint against a `75s` par clock (`WIN` on Lap 3, `GAME OVER` on par expiration).
 - **Survival**: Endure `45s` of escalating moving blockers with `3` lives (`WIN` upon outlasting the timer, `GAME OVER` at `0` lives).
 - **Endless Drift**: No blockers; chain consecutive drifts up to `4x` toward `3,500` Drift Points (`8` Hull Integrity; wall collisions reset the chain).
 - **Score Attack**: `60s` hazard blitz with `+250` Energy Cores to reach `4,000` points before time or lives expire.
 
 ### AI Racing Opponents
-Autonomous computer-controlled rivals race on Campaign Challenge Sectors (Levels 02–04), **Survival**, and **Score Attack** while keeping **Level 01 Drift Training**, **Tutorial**, **Time Trial**, and **Endless Drift** solo:
+Autonomous computer-controlled rivals race on Campaign Challenge Sectors (Levels 02–05), **Survival**, and **Score Attack** while keeping **Level 01 Drift Training**, **Tutorial**, **Time Trial**, and **Endless Drift** solo:
 - **3 Driving Personalities**: `APEX` (precision inside grip line), `DRIFT` (wide slide specialist), and `HUNTER` (aggressive overtaker).
 - **Autonomous Navigation & Overtaking**: Lookahead spline pursuit with ahead-cone blocker/car detection shifts lanes cleanly to overtake without interfering with player controls.
 - **Boundary & Anti-Stuck Watchdog**: Enforces track barriers every tick and automatically recovers stalled opponents via reverse-realign or centerline snap.
@@ -165,6 +165,11 @@ Upgrades visual polish while preserving **NEON DRIFT**'s cyan/magenta palette an
 
 ## Levels & Objectives
 
+### Five-Sector Campaign Progression
+- **Prerequisite Locking**: New saves begin on **Level 01 — DRIFT TRAINING** with Levels 02–05 locked. Completing each sector unlocks the next in order (`01 → 02 → 03 → 04 → 05`).
+- **Level Selection Cards**: Displays all 5 levels with difficulty tags (`NOVICE`, `CHALLENGE`, `PRO`, `EXPERT`, `MASTER`), clear status badges (`CURRENT`, `COMPLETED`, `UNLOCKED`, `LOCKED`), best score/time records, and unlock animations.
+- **Persistent Progress**: Saved automatically in `localStorage` (`neonDriftCampaignProgress`); replaying completed levels preserves all unlocked sectors and personal bests.
+
 ### Level 01 — DRIFT TRAINING
 - **Track**: Single-screen closed neon training circuit auto-fitted to the viewport.
 - **Hazards**: None (practice-focused arena).
@@ -172,28 +177,34 @@ Upgrades visual polish while preserving **NEON DRIFT**'s cyan/magenta palette an
 - **Objective**: Master drifting and collect **6 Energy Cores** to unlock Level 2 (`LEVEL_COMPLETE`).
 
 ### Level 02 — NEON CHALLENGE
-- **Track**: Multi-chicane neon circuit (`#060d1f`) with smooth camera tracking and mini-map.
-- **Hazards**: 7 animated moving neon blockers (transverse laser sweepers and patrolling drones) and **3 Lives**.
+- **Track**: Multi-chicane neon circuit (`#0b1024`) with smooth camera tracking and mini-map.
+- **Hazards**: 7 animated moving neon blockers (transverse laser sweepers and patrolling drones), 3 AI rivals, and **3 Lives**.
 - **Timer**: **75-second countdown timer**.
 - **Objective**: Collect **10 Energy Cores** before time expires or all 3 lives are lost to unlock Level 3 (`LEVEL_COMPLETE`).
 
-### Level 03 — MAGENTA HELIX
-- **Track**: High-speed figure-crossing helix circuit (`#100720`) with a cross-diagonal neon grid and double-chicane Apex turns.
-- **Hazards**: 9 faster moving neon blockers across crossing straights and sweeps, **3 Lives**.
+### Level 03 — PULSE CIRCUIT
+- **Track**: High-speed twin-apex pulse track (`#0c0a26`) with cross-diagonal neon grid lines and cyber rain/storm progression.
+- **Hazards**: 9 moving neon blockers across twin sweepers and apex patrols, 3 AI rivals, and **3 Lives**.
 - **Timer**: **68-second countdown timer** (Normal).
-- **Objective**: Collect **12 Energy Cores** along the weaving sine route to unlock Level 4 (`LEVEL_COMPLETE`).
+- **Objective**: Collect **12 Energy Cores** to unlock Level 4 (`LEVEL_COMPLETE`).
 
-### Level 04 — QUANTUM OVERDRIVE
-- **Track**: Tight narrow-corridor plasma reactor championship circuit (`#090418`) with concentric pulse rings and sharp hairpins.
-- **Hazards**: 11 high-speed agile neon blockers, **3 Lives**.
-- **Timer**: **62-second countdown timer** (Normal).
-- **Objective**: Collect **14 Energy Cores** on demanding apex routes before time runs out or lives expire to achieve **FINAL VICTORY (`WIN`)**.
+### Level 04 — CYBERSTORM RUN
+- **Track**: Thunder-charged storm expressway (`#0a1126`) with active lightning, wet road physics (`86%–82%` grip), and aggressive staggered blocker lanes.
+- **Hazards**: 10 fast moving neon blockers, 3 AI rivals, and **3 Lives**.
+- **Timer**: **65-second countdown timer** (Normal).
+- **Objective**: Collect **14 Energy Cores** to unlock Level 5 (`LEVEL_COMPLETE`).
+
+### Level 05 — ECLIPSE OVERDRIVE
+- **Track**: Tight narrow-corridor solar-plasma championship reactor circuit (`#140a1a`) with concentric reactor rings and mist-to-storm weather shifts.
+- **Hazards**: 12 high-speed agile reactor blockers, 3 AI rivals, and **3 Lives**.
+- **Timer**: **60-second countdown timer** (Normal).
+- **Objective**: Collect **16 Energy Cores** on demanding apex routes before time runs out or lives expire to achieve **FINAL VICTORY (`WIN`)**.
 
 ## Scoring & Mechanics
 
 - **Drifting**: High-speed cornering or brake-assisted turns lower lateral grip for controlled arcade slides, leaving neon tire marks, sparks, and earning continuous drift points.
 - **Boost Energy Cores**: Each collected core restores boost energy (`+25%` on Normal) and awards `+150` points.
-- **Completion Bonuses**: Clearing each sector awards progressive base bonuses (`+400` L1, `+550` L2, `+700` L3 plus `×10/s` remaining countdown time; `+800` on L4 plus `×15/s` remaining time and `×200/life` remaining).
+- **Completion Bonuses**: Clearing each sector awards progressive base bonuses (`+400` L1, `+550` L2, `+700` L3, `+850` L4 plus `×10/s` remaining countdown time; `+1000` on L5 plus `×15/s` remaining time and `×200/life` remaining).
 
 ### Cross-Platform Responsiveness & Performance
 Built for consistent 60 FPS operation across **Windows desktops/laptops**, **tablets**, **Android phones**, and **iPhones** (portrait & landscape):

@@ -98,8 +98,8 @@
   });
 
   /**
-   * Complete four-level campaign progression definitions.
-   * Level 1 and Level 2 preserve their original design unchanged.
+   * Complete five-level campaign progression definitions.
+   * Level 01 and Level 02 preserve their original design unchanged.
    */
   const LEVELS = Object.freeze([
     {
@@ -107,6 +107,7 @@
       code: "01",
       name: "DRIFT TRAINING",
       tier: "TRAINING",
+      difficultyTag: "NOVICE",
       environment: "training",
       bgColor: "#04060e",
       roadColor: "#0b1024",
@@ -125,6 +126,10 @@
       energyTarget: 6,
       energyOrbCount: 8,
       orbRespawnTime: 6.5,
+      spawnIndex: 4,
+      aiEnabled: false,
+      aiCount: 0,
+      rewardBase: 400,
       weather: { initial: "dry", shiftWeather: null, shiftProgress: 0 },
       controlPoints: [
         { x: -120, y: -250 },
@@ -144,6 +149,7 @@
       code: "02",
       name: "NEON CHALLENGE",
       tier: "CHALLENGE",
+      difficultyTag: "CHALLENGE",
       environment: "neon",
       bgColor: "#04060e",
       roadColor: "#0b1024",
@@ -162,6 +168,10 @@
       energyTarget: 10,
       energyOrbCount: 14,
       orbRespawnTime: 6.0,
+      spawnIndex: 4,
+      aiEnabled: true,
+      aiCount: 3,
+      rewardBase: 550,
       weather: { initial: "mist", shiftWeather: "rain", shiftProgress: 0.5 },
       controlPoints: [
         { x: -180, y: -575 },
@@ -183,13 +193,14 @@
     {
       index: 2,
       code: "03",
-      name: "MAGENTA HELIX",
+      name: "PULSE CIRCUIT",
       tier: "PRO CIRCUIT",
+      difficultyTag: "PRO",
       environment: "helix",
       bgColor: "#060414",
       roadColor: "#0c0a26",
       description:
-        "Sweeping twin-apex helix track with 9 moving blockers and a 68s countdown. Collect 12 energy cores.",
+        "High-speed twin-apex pulse track with 9 moving blockers and a 68s countdown. Collect 12 energy cores.",
       accentPrimary: "#ff00cc",
       accentSecondary: "#00f5ff",
       driftAccent: "#9d4edd",
@@ -203,6 +214,10 @@
       energyTarget: 12,
       energyOrbCount: 16,
       orbRespawnTime: 5.8,
+      spawnIndex: 4,
+      aiEnabled: true,
+      aiCount: 3,
+      rewardBase: 700,
       routeStyle: "helix",
       weather: { initial: "rain", shiftWeather: "storm", shiftProgress: 0.5 },
       controlPoints: [
@@ -225,28 +240,80 @@
     {
       index: 3,
       code: "04",
-      name: "QUANTUM OVERDRIVE",
-      tier: "APEX REACTOR",
+      name: "CYBERSTORM RUN",
+      tier: "STORM GAUNTLET",
+      difficultyTag: "EXPERT",
+      environment: "storm",
+      bgColor: "#040816",
+      roadColor: "#0a1126",
+      description:
+        "Thunder-charged storm expressway with 10 aggressive blockers and a 65s countdown. Collect 14 energy cores.",
+      accentPrimary: "#38b6ff",
+      accentSecondary: "#9d4edd",
+      driftAccent: "#ff00cc",
+      gridGlow: "rgba(56, 182, 255, 0.15)",
+      singleScreen: false,
+      roadHalfWidth: 110,
+      timerMode: "countdown",
+      timeLimit: 65,
+      hasObstacles: true,
+      lives: 3,
+      energyTarget: 14,
+      energyOrbCount: 18,
+      orbRespawnTime: 5.6,
+      spawnIndex: 4,
+      aiEnabled: true,
+      aiCount: 3,
+      rewardBase: 850,
+      routeStyle: "reactor",
+      weather: { initial: "storm", shiftWeather: null, shiftProgress: 0 },
+      controlPoints: [
+        { x: -200, y: -640 },
+        { x: 420, y: -640 },
+        { x: 960, y: -480 },
+        { x: 1100, y: -100 },
+        { x: 740, y: 150 },
+        { x: 1020, y: 490 },
+        { x: 560, y: 740 },
+        { x: 40, y: 580 },
+        { x: -420, y: 720 },
+        { x: -920, y: 540 },
+        { x: -1120, y: 160 },
+        { x: -760, y: -120 },
+        { x: -1040, y: -430 },
+        { x: -640, y: -640 },
+      ],
+    },
+    {
+      index: 4,
+      code: "05",
+      name: "ECLIPSE OVERDRIVE",
+      tier: "FINAL ECLIPSE",
+      difficultyTag: "MASTER",
       environment: "reactor",
       bgColor: "#09040e",
       roadColor: "#140a1a",
       description:
-        "Solar-plasma reactor circuit with 11 aggressive blockers and a 62s countdown. Collect 14 energy cores.",
+        "Ultimate solar-plasma championship circuit with 12 agile blockers and a 60s countdown. Collect 16 energy cores.",
       accentPrimary: "#ff6b35",
       accentSecondary: "#00f5ff",
       driftAccent: "#ff00cc",
       gridGlow: "rgba(255, 107, 53, 0.16)",
       singleScreen: false,
-      roadHalfWidth: 108,
+      roadHalfWidth: 106,
       timerMode: "countdown",
-      timeLimit: 62,
+      timeLimit: 60,
       hasObstacles: true,
       lives: 3,
-      energyTarget: 14,
-      energyOrbCount: 18,
-      orbRespawnTime: 5.5,
+      energyTarget: 16,
+      energyOrbCount: 20,
+      orbRespawnTime: 5.4,
+      spawnIndex: 4,
+      aiEnabled: true,
+      aiCount: 3,
+      rewardBase: 1000,
       routeStyle: "reactor",
-      weather: { initial: "storm", shiftWeather: null, shiftProgress: 0 },
+      weather: { initial: "mist", shiftWeather: "storm", shiftProgress: 0.45 },
       controlPoints: [
         { x: -220, y: -680 },
         { x: 380, y: -680 },
@@ -1152,6 +1219,150 @@
   }
 
   /**
+   * Persistent 5-level campaign progression manager enforcing prerequisite locks
+   * and non-destructive replay of already-completed sectors.
+   */
+  class CampaignProgressManager {
+    constructor() {
+      this.storageKey = "neonDriftCampaignProgress";
+      this.highestUnlockedIndex = 0;
+      this.lastPlayedIndex = 0;
+      this.completedLevels = {};
+      this.recentUnlockedIndex = null;
+      this.load();
+    }
+
+    load() {
+      try {
+        if (typeof localStorage === "undefined") return;
+        const raw = localStorage.getItem(this.storageKey);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== "object") return;
+        if (parsed.completedLevels && typeof parsed.completedLevels === "object") {
+          for (const lvl of LEVELS) {
+            if (parsed.completedLevels[String(lvl.index)]) {
+              this.completedLevels[String(lvl.index)] = true;
+            }
+          }
+        }
+        let sequentialUnlock = 0;
+        while (
+          sequentialUnlock < LEVELS.length - 1 &&
+          this.completedLevels[String(sequentialUnlock)]
+        ) {
+          sequentialUnlock += 1;
+        }
+        const storedUnlock =
+          typeof parsed.highestUnlockedIndex === "number"
+            ? clamp(Math.floor(parsed.highestUnlockedIndex), 0, LEVELS.length - 1)
+            : 0;
+        this.highestUnlockedIndex = Math.max(sequentialUnlock, storedUnlock);
+        const storedPlayed =
+          typeof parsed.lastPlayedIndex === "number"
+            ? clamp(Math.floor(parsed.lastPlayedIndex), 0, this.highestUnlockedIndex)
+            : 0;
+        this.lastPlayedIndex = storedPlayed;
+      } catch (_) {
+        // Ignore corrupted progress gracefully
+      }
+    }
+
+    save() {
+      try {
+        if (typeof localStorage === "undefined") return;
+        localStorage.setItem(
+          this.storageKey,
+          JSON.stringify({
+            highestUnlockedIndex: this.highestUnlockedIndex,
+            lastPlayedIndex: this.lastPlayedIndex,
+            completedLevels: this.completedLevels,
+          })
+        );
+      } catch (_) {
+        // Ignore storage quota errors gracefully
+      }
+    }
+
+    isUnlocked(index) {
+      if (index < 0 || index >= LEVELS.length) return false;
+      return index === 0 || index <= this.highestUnlockedIndex;
+    }
+
+    isCompleted(index) {
+      return Boolean(this.completedLevels[String(index)]);
+    }
+
+    getCompletedCount() {
+      let count = 0;
+      for (const lvl of LEVELS) {
+        if (this.isCompleted(lvl.index)) count += 1;
+      }
+      return count;
+    }
+
+    getStatus(index, activeIndex = 0) {
+      if (!this.isUnlocked(index)) return "locked";
+      if (index === activeIndex) return "current";
+      if (this.isCompleted(index)) return "completed";
+      return "unlocked";
+    }
+
+    setLastPlayed(index) {
+      if (!this.isUnlocked(index)) return false;
+      this.lastPlayedIndex = index;
+      this.save();
+      return true;
+    }
+
+    completeLevel(index) {
+      if (index < 0 || index >= LEVELS.length) {
+        return { newlyUnlockedIndex: null };
+      }
+      this.completedLevels[String(index)] = true;
+      let newlyUnlockedIndex = null;
+      if (index + 1 < LEVELS.length && index + 1 > this.highestUnlockedIndex) {
+        this.highestUnlockedIndex = index + 1;
+        this.recentUnlockedIndex = index + 1;
+        newlyUnlockedIndex = index + 1;
+      }
+      this.save();
+      return { newlyUnlockedIndex };
+    }
+
+    getSnapshot() {
+      return {
+        highestUnlockedIndex: this.highestUnlockedIndex,
+        lastPlayedIndex: this.lastPlayedIndex,
+        completedLevels: { ...this.completedLevels },
+        completedCount: this.getCompletedCount(),
+        totalLevels: LEVELS.length,
+        recentUnlockedIndex: this.recentUnlockedIndex,
+      };
+    }
+
+    consumeRecentUnlocked() {
+      const idx = this.recentUnlockedIndex;
+      this.recentUnlockedIndex = null;
+      return idx;
+    }
+
+    resetAll() {
+      this.highestUnlockedIndex = 0;
+      this.lastPlayedIndex = 0;
+      this.completedLevels = {};
+      this.recentUnlockedIndex = null;
+      try {
+        if (typeof localStorage !== "undefined") {
+          localStorage.removeItem(this.storageKey);
+        }
+      } catch (_) {
+        // Ignore storage errors cleanly
+      }
+    }
+  }
+
+  /**
    * Achievement catalog for Phase 13 Trophy Collection.
    */
   const ACHIEVEMENTS = Object.freeze([
@@ -1179,7 +1390,7 @@
     {
       id: "no_collision",
       title: "UNTOUCHABLE",
-      desc: "Clear a challenge sector (Level 02–04) with 0 collisions.",
+      desc: "Clear a challenge sector (Level 02–05) with 0 collisions.",
       tier: "GOLD",
       glyph: "🛡",
     },
@@ -1206,22 +1417,29 @@
     },
     {
       id: "sector_3_clear",
-      title: "HELIX STRIKER",
-      desc: "Complete Level 03: Magenta Helix.",
+      title: "PULSE STRIKER",
+      desc: "Complete Level 03: Pulse Circuit.",
       tier: "SILVER",
       glyph: "03",
     },
     {
       id: "sector_4_clear",
-      title: "QUANTUM VICTOR",
-      desc: "Complete Level 04: Quantum Overdrive.",
+      title: "STORM SURVIVOR",
+      desc: "Complete Level 04: Cyberstorm Run.",
       tier: "GOLD",
       glyph: "04",
     },
     {
+      id: "sector_5_clear",
+      title: "ECLIPSE CHAMPION",
+      desc: "Complete Level 05: Eclipse Overdrive.",
+      tier: "GOLD",
+      glyph: "05",
+    },
+    {
       id: "all_levels_complete",
       title: "NEON GRANDMASTER",
-      desc: "Complete all 4 Neon Drift campaign levels.",
+      desc: "Complete all 5 Neon Drift campaign levels.",
       tier: "PLATINUM",
       glyph: "🏆",
     },
@@ -1363,6 +1581,7 @@
         "sector_2_clear",
         "sector_3_clear",
         "sector_4_clear",
+        "sector_5_clear",
       ];
       if (sectorMap[level.index]) {
         this.unlock(sectorMap[level.index]);
@@ -2993,7 +3212,7 @@
     }
 
     getSpawnPose() {
-      const idx = 4;
+      const idx = clamp(this.level.spawnIndex ?? 4, 0, this.points.length - 1);
       const p = this.points[idx];
       return {
         x: p.x,
@@ -3090,7 +3309,7 @@
       let configs;
 
       if (this.level.index === 2) {
-        // Level 3: 9 blockers with twin counter-phased sweepers and apex patrols
+        // Level 3 (Pulse Circuit): 9 blockers with twin counter-phased sweepers and apex patrols
         configs = [
           { frac: 0.11, type: "sweeper", speed: 2.1, phase: 0.0, halfW: 26, halfH: 12 },
           { frac: 0.21, type: "sweeper", speed: 2.1, phase: Math.PI, halfW: 26, halfH: 12 },
@@ -3103,19 +3322,34 @@
           { frac: 0.93, type: "patrol", speed: 1.4, phase: 3.1, span: 10, halfW: 22, halfH: 12 },
         ];
       } else if (this.level.index === 3) {
-        // Level 4: 11 fast reactor blockers (staggered gates + patrols)
+        // Level 4 (Cyberstorm Run): 10 aggressive storm blockers and weaving patrols
         configs = [
-          { frac: 0.09, type: "sweeper", speed: 2.4, phase: 0.0, halfW: 26, halfH: 12 },
-          { frac: 0.17, type: "sweeper", speed: 2.5, phase: Math.PI * 0.8, halfW: 26, halfH: 12 },
-          { frac: 0.25, type: "patrol", speed: 1.65, phase: 0.3, span: 12, halfW: 22, halfH: 13 },
-          { frac: 0.34, type: "sweeper", speed: 2.75, phase: 1.7, halfW: 28, halfH: 12 },
-          { frac: 0.43, type: "sweeper", speed: 2.65, phase: 4.1, halfW: 26, halfH: 12 },
-          { frac: 0.51, type: "patrol", speed: 1.75, phase: 2.1, span: 14, halfW: 22, halfH: 13 },
-          { frac: 0.60, type: "sweeper", speed: 2.8, phase: 0.6, halfW: 28, halfH: 12 },
-          { frac: 0.68, type: "sweeper", speed: 2.8, phase: 3.7, halfW: 28, halfH: 12 },
-          { frac: 0.77, type: "patrol", speed: 1.6, phase: 1.1, span: 13, halfW: 22, halfH: 13 },
-          { frac: 0.86, type: "sweeper", speed: 2.7, phase: 2.5, halfW: 26, halfH: 12 },
-          { frac: 0.94, type: "sweeper", speed: 2.5, phase: 5.2, halfW: 26, halfH: 12 },
+          { frac: 0.10, type: "sweeper", speed: 2.3, phase: 0.0, halfW: 26, halfH: 12 },
+          { frac: 0.19, type: "sweeper", speed: 2.35, phase: Math.PI * 0.75, halfW: 26, halfH: 12 },
+          { frac: 0.28, type: "patrol", speed: 1.55, phase: 0.5, span: 13, halfW: 22, halfH: 13 },
+          { frac: 0.37, type: "sweeper", speed: 2.65, phase: 1.6, halfW: 28, halfH: 12 },
+          { frac: 0.47, type: "sweeper", speed: 2.55, phase: 3.9, halfW: 26, halfH: 12 },
+          { frac: 0.56, type: "patrol", speed: 1.65, phase: 2.2, span: 14, halfW: 22, halfH: 13 },
+          { frac: 0.66, type: "sweeper", speed: 2.7, phase: 0.9, halfW: 28, halfH: 12 },
+          { frac: 0.75, type: "sweeper", speed: 2.65, phase: 4.1, halfW: 28, halfH: 12 },
+          { frac: 0.85, type: "patrol", speed: 1.55, phase: 1.3, span: 12, halfW: 22, halfH: 13 },
+          { frac: 0.93, type: "sweeper", speed: 2.45, phase: 5.0, halfW: 26, halfH: 12 },
+        ];
+      } else if (this.level.index === 4) {
+        // Level 5 (Eclipse Overdrive): 12 high-speed championship reactor blockers
+        configs = [
+          { frac: 0.08, type: "sweeper", speed: 2.45, phase: 0.0, halfW: 26, halfH: 12 },
+          { frac: 0.16, type: "sweeper", speed: 2.55, phase: Math.PI * 0.8, halfW: 26, halfH: 12 },
+          { frac: 0.24, type: "patrol", speed: 1.65, phase: 0.3, span: 12, halfW: 22, halfH: 13 },
+          { frac: 0.32, type: "sweeper", speed: 2.75, phase: 1.7, halfW: 28, halfH: 12 },
+          { frac: 0.40, type: "sweeper", speed: 2.7, phase: 4.1, halfW: 26, halfH: 12 },
+          { frac: 0.48, type: "patrol", speed: 1.75, phase: 2.1, span: 14, halfW: 22, halfH: 13 },
+          { frac: 0.56, type: "sweeper", speed: 2.85, phase: 0.6, halfW: 28, halfH: 12 },
+          { frac: 0.64, type: "sweeper", speed: 2.85, phase: 3.7, halfW: 28, halfH: 12 },
+          { frac: 0.72, type: "patrol", speed: 1.65, phase: 1.1, span: 13, halfW: 22, halfH: 13 },
+          { frac: 0.80, type: "sweeper", speed: 2.75, phase: 2.5, halfW: 26, halfH: 12 },
+          { frac: 0.88, type: "sweeper", speed: 2.6, phase: 5.2, halfW: 26, halfH: 12 },
+          { frac: 0.95, type: "patrol", speed: 1.7, phase: 3.8, span: 11, halfW: 22, halfH: 12 },
         ];
       } else {
         // Level 2 original 7-blocker arrangement preserved unchanged
@@ -3405,13 +3639,15 @@
       const slogansByEnv = {
         training: ["DRIFT // LAB", "APEX LINE", "NITRO 100%", "G0051 // 01"],
         neon: ["NEON CORP", "CYBER TURBO", "HYPER DRIFT", "SYNTH 2099", "SECTOR // 02"],
-        helix: ["HELIX SYNC", "PLASMA FLOW", "VECTOR PRO", "MAG // TRACE", "SECTOR // 03"],
-        reactor: ["OVERDRIVE", "REACTOR 04", "CORE // MAX", "VOLT 9000", "FUSION APEX"],
+        helix: ["PULSE // SYNC", "HYPER FLOW", "VECTOR PRO", "MAG // TRACE", "SECTOR // 03"],
+        storm: ["CYBERSTORM", "ION SURGE", "STORM // 04", "GRIP WARN", "APEX RAIN"],
+        reactor: ["ECLIPSE // 05", "OVERDRIVE", "CORE // MAX", "VOLT 9000", "FUSION APEX"],
       };
       const holoTypesByEnv = {
         training: ["ring", "cube"],
         neon: ["prism", "ring"],
         helix: ["helix", "prism"],
+        storm: ["ring", "helix"],
         reactor: ["reactor", "helix"],
       };
 
@@ -3420,9 +3656,11 @@
           ? ["hangar", "pylon"]
           : env === "helix"
             ? ["spire", "array"]
-            : env === "reactor"
-              ? ["silo", "capacitor"]
-              : ["tower", "helipad"];
+            : env === "storm"
+              ? ["tower", "capacitor"]
+              : env === "reactor"
+                ? ["silo", "capacitor"]
+                : ["tower", "helipad"];
 
       const placeShoulderProp = (baseIdx, preferredSide, distOut, trackClearance, radius) => {
         const shifts = [0, 2, -2, 4];
@@ -4275,9 +4513,12 @@
       }
       ctx.stroke();
 
-      if (level.environment === "helix") {
-        // Cross-diagonal helix accent grid
-        ctx.strokeStyle = "rgba(0, 245, 255, 0.06)";
+      if (level.environment === "helix" || level.environment === "storm") {
+        // Cross-diagonal accent grid
+        ctx.strokeStyle =
+          level.environment === "storm"
+            ? "rgba(56, 182, 255, 0.08)"
+            : "rgba(0, 245, 255, 0.06)";
         ctx.beginPath();
         for (let x = startX - step * 4; x <= endX + step * 4; x += step * 2) {
           ctx.moveTo(x, startY);
@@ -6039,6 +6280,10 @@
         menuSelectedMode: document.getElementById("menu-selected-mode"),
         menuDiffSummary: document.getElementById("menu-difficulty-summary"),
         levelGrid: document.getElementById("level-grid"),
+        campaignProgressFill: document.getElementById("campaign-progress-fill"),
+        campaignProgressText: document.getElementById("campaign-progress-text"),
+        levelLockNotice: document.getElementById("level-lock-notice"),
+        btnLaunchSelected: document.getElementById("btn-launch-selected"),
         modeGrid: document.getElementById("mode-grid"),
         modeSelectedSummary: document.getElementById("mode-selected-summary"),
         diffButtons: [
@@ -6234,8 +6479,9 @@
 
       bindClick("btn-close-levels", () => this.closeLevelSelect());
       bindClick("btn-launch-selected", () => {
-        this.closeLevelSelect();
-        this.handlers.onLaunchLevel(this.pendingLevelIndex);
+        if (this.handlers.onLaunchLevel && this.handlers.onLaunchLevel(this.pendingLevelIndex)) {
+          this.closeLevelSelect();
+        }
       });
 
       bindClick("btn-close-modes", () => this.closeModes());
@@ -6780,22 +7026,80 @@
       }
     }
 
-    renderLevelCards(selectedIndex) {
+    renderLevelCards(selectedIndex, campaignSnapshot = null, recordsSnapshot = null) {
+      if (!this.el.levelGrid) return;
+      const snap = campaignSnapshot ||
+        (this.handlers.getCampaignSnapshot ? this.handlers.getCampaignSnapshot() : null) || {
+          highestUnlockedIndex: 0,
+          completedLevels: {},
+          completedCount: 0,
+          totalLevels: LEVELS.length,
+          recentUnlockedIndex: null,
+        };
+      const recLevels =
+        recordsSnapshot && recordsSnapshot.data && recordsSnapshot.data.levels
+          ? recordsSnapshot.data.levels
+          : {};
+      const total = LEVELS.length;
+      const clearedCount = snap.completedCount || 0;
+      const pct = Math.round((clearedCount / Math.max(1, total)) * 100);
+
+      if (this.el.campaignProgressText) {
+        this.el.campaignProgressText.textContent = `${clearedCount} / ${total} CLEARED`;
+      }
+      if (this.el.campaignProgressFill) {
+        this.el.campaignProgressFill.style.width = `${pct}%`;
+      }
+
       this.el.levelGrid.innerHTML = "";
       for (const level of LEVELS) {
+        const unlocked =
+          level.index === 0 || level.index <= (snap.highestUnlockedIndex || 0);
+        const completed = Boolean(snap.completedLevels && snap.completedLevels[String(level.index)]);
+        const isSelected = level.index === selectedIndex && unlocked;
+        const isUnlocking = snap.recentUnlockedIndex === level.index;
+        const rec = recLevels[String(level.index)] || { bestTime: null, bestScore: 0 };
+
+        let statusClass = "unlocked";
+        let statusLabel = "UNLOCKED";
+        if (!unlocked) {
+          statusClass = "locked";
+          statusLabel = "LOCKED";
+        } else if (isSelected) {
+          statusClass = "current";
+          statusLabel = "CURRENT";
+        } else if (completed) {
+          statusClass = "completed";
+          statusLabel = "COMPLETED";
+        }
+
+        const recordLine = !unlocked
+          ? `REQ: CLEAR LVL ${LEVELS[level.index - 1].code}`
+          : rec.bestScore > 0
+            ? `BEST ${this.formatScore(rec.bestScore)}${rec.bestTime !== null ? ` • ${formatClockTime(rec.bestTime)}` : ""}`
+            : "UNBEATEN";
+        const timeSummary =
+          level.timerMode === "countdown" ? `${level.timeLimit}S` : "NO LIMIT";
+
         const card = document.createElement("button");
         card.type = "button";
-        card.className = `level-card${level.index === selectedIndex ? " is-selected" : ""}`;
+        card.className = `level-card${isSelected ? " is-selected is-current" : ""}${completed ? " is-completed" : ""}${!unlocked ? " is-locked" : ""}${isUnlocking ? " is-unlocking" : ""}`;
         card.setAttribute("role", "listitem");
+        card.setAttribute("aria-disabled", String(!unlocked));
         card.dataset.levelIndex = String(level.index);
 
         card.innerHTML = `
           <div class="level-card-top">
             <span class="level-code">LEVEL ${level.code}</span>
-            <span class="level-tier">${level.tier}</span>
+            <span class="level-tier">${level.difficultyTag || level.tier}</span>
           </div>
           <div class="level-name">${level.name}</div>
           <div class="level-desc">${level.description}</div>
+          <div class="level-card-badges">
+            <span class="level-status-pill level-status-pill--${statusClass}">${statusLabel}</span>
+            <span class="level-diff-line">${level.energyTarget} CORES • ${timeSummary}</span>
+          </div>
+          <div class="level-record-line">${recordLine}</div>
         `;
 
         card.addEventListener("click", (e) => {
@@ -6803,21 +7107,55 @@
           if (this.handlers.onMenuClick) {
             this.handlers.onMenuClick();
           }
+          if (!unlocked) {
+            this.showLevelLockNotice(level.index);
+            return;
+          }
+          this.hideLevelLockNotice();
           this.highlightLevelCard(level.index);
           this.handlers.onPreviewLevelInMenu(level.index);
         });
 
         this.el.levelGrid.appendChild(card);
       }
+
+      if (this.el.btnLaunchSelected) {
+        const curUnlocked =
+          selectedIndex === 0 || selectedIndex <= (snap.highestUnlockedIndex || 0);
+        this.el.btnLaunchSelected.disabled = !curUnlocked;
+      }
+    }
+
+    showLevelLockNotice(lockedIndex) {
+      if (!this.el.levelLockNotice) return;
+      const target = LEVELS[lockedIndex];
+      const prereq = LEVELS[Math.max(0, lockedIndex - 1)];
+      if (!target || !prereq) return;
+      this.el.levelLockNotice.textContent = `LOCKED: Complete Level ${prereq.code} (${prereq.name}) first to unlock Level ${target.code} (${target.name}).`;
+      this.el.levelLockNotice.hidden = false;
+    }
+
+    hideLevelLockNotice() {
+      if (this.el.levelLockNotice) {
+        this.el.levelLockNotice.hidden = true;
+      }
     }
 
     highlightLevelCard(index) {
-      this.pendingLevelIndex = index;
-      const cards = this.el.levelGrid.querySelectorAll(".level-card");
+      const snap = this.handlers.getCampaignSnapshot ? this.handlers.getCampaignSnapshot() : null;
+      const highest = snap ? snap.highestUnlockedIndex : LEVELS.length - 1;
+      const clampedIdx = index <= highest ? index : 0;
+      this.pendingLevelIndex = clampedIdx;
+      const cards = this.el.levelGrid ? this.el.levelGrid.querySelectorAll(".level-card") : [];
       cards.forEach((card) => {
         const idx = Number(card.dataset.levelIndex);
-        card.classList.toggle("is-selected", idx === index);
+        const active = idx === clampedIdx;
+        card.classList.toggle("is-selected", active);
+        card.classList.toggle("is-current", active);
       });
+      if (this.el.btnLaunchSelected) {
+        this.el.btnLaunchSelected.disabled = false;
+      }
     }
 
     setSelectedLevel(level) {
@@ -6829,6 +7167,13 @@
     }
 
     openLevelSelect(activeLevelIndex = this.pendingLevelIndex) {
+      this.hideLevelLockNotice();
+      const campSnap = this.handlers.getCampaignSnapshot ? this.handlers.getCampaignSnapshot() : null;
+      const recSnap = this.handlers.getRecordsSnapshot ? this.handlers.getRecordsSnapshot() : null;
+      this.renderLevelCards(activeLevelIndex, campSnap, recSnap);
+      if (this.handlers.onConsumeRecentUnlock) {
+        this.handlers.onConsumeRecentUnlock();
+      }
       this.highlightLevelCard(activeLevelIndex);
       this.levelsOpen = true;
       this.setOverlayVisibility(this.el.overlayLevels, true);
@@ -7279,7 +7624,7 @@
         if (this.el.summaryWinSubtitle) {
           this.el.summaryWinSubtitle.textContent =
             modeId === "campaign"
-              ? "All 4 Neon Drift sectors conquered!"
+              ? `All ${LEVELS.length} Neon Drift sectors conquered!`
               : `${modeCfg.label} objective completed on ${level.name}!`;
         }
         if (this.el.summaryWinObjLabel) {
@@ -7559,9 +7904,17 @@
       this.settings = new SettingsManager();
       this.ghostManager = new GhostManager();
       this.recordsManager = new RecordsManager();
+      this.campaignProgress = new CampaignProgressManager();
       this.achievementManager = new AchievementManager();
       this.missionManager = new MissionManager();
       this.replayManager = new ReplayManager();
+      this.currentLevelIndex = clamp(
+        this.campaignProgress.lastPlayedIndex,
+        0,
+        this.campaignProgress.highestUnlockedIndex
+      );
+      this.car.track = this.getActiveTrack();
+      this.car.reset(this.getActiveTrack());
       this.input = new InputController();
       this.audio = new ProceduralAudioEngine();
 
@@ -7874,6 +8227,8 @@
           data: this.recordsManager.data,
           recentUpdatedLevels: this.recordsManager.recentUpdatedLevels,
         }),
+        getCampaignSnapshot: () => this.campaignProgress.getSnapshot(),
+        onConsumeRecentUnlock: () => this.campaignProgress.consumeRecentUnlocked(),
         onResetRecords: () => {
           this.recordsManager.resetAll();
         },
@@ -8068,7 +8423,15 @@
         );
       });
 
-      this.configureLevelSession(0, true);
+      this.configureLevelSession(this.currentLevelIndex, true);
+      this.hud.renderLevelCards(
+        this.currentLevelIndex,
+        this.campaignProgress.getSnapshot(),
+        {
+          data: this.recordsManager.data,
+          recentUpdatedLevels: this.recordsManager.recentUpdatedLevels,
+        }
+      );
       this.hud.syncState(
         this.stateMachine.current,
         this.sim,
@@ -8185,15 +8548,22 @@
     }
 
     previewLevelInMenu(index) {
-      if (index < 0 || index >= LEVELS.length) return;
+      if (index < 0 || index >= LEVELS.length) return false;
+      if (!this.campaignProgress.isUnlocked(index)) return false;
       if (this.stateMachine.is(GAME_STATES.MENU)) {
         this.configureLevelSession(index, true);
       }
+      return true;
     }
 
     launchSelectedLevel(index) {
-      if (index < 0 || index >= LEVELS.length) return;
+      if (index < 0 || index >= LEVELS.length) return false;
+      if (!this.campaignProgress.isUnlocked(index)) {
+        this.hud.showLevelLockNotice(index);
+        return false;
+      }
       this.tutorial.active = false;
+      this.campaignProgress.setLastPlayed(index);
       this.configureLevelSession(index, true);
       this.hud.closeLevelSelect();
       if (!this.stateMachine.is(GAME_STATES.PLAYING)) {
@@ -8207,11 +8577,17 @@
           this.getEffectiveLives(this.getCurrentLevel())
         );
       }
+      return true;
     }
 
     selectLevel(index) {
+      if (!this.campaignProgress.isUnlocked(index)) {
+        this.hud.showLevelLockNotice(index);
+        return false;
+      }
       this.previewLevelInMenu(index);
       this.hud.highlightLevelCard(index);
+      return true;
     }
 
     syncActiveMissionToSim() {
@@ -8655,10 +9031,12 @@
     }
 
     nextLevel() {
-      if (this.currentLevelIndex + 1 < LEVELS.length) {
-        this.configureLevelSession(this.currentLevelIndex + 1, false);
+      const nextIdx = this.currentLevelIndex + 1;
+      if (nextIdx < LEVELS.length && this.campaignProgress.isUnlocked(nextIdx)) {
+        this.campaignProgress.setLastPlayed(nextIdx);
+        this.configureLevelSession(nextIdx, false);
         this.stateMachine.transition(GAME_STATES.PLAYING);
-      } else {
+      } else if (nextIdx >= LEVELS.length) {
         this.stateMachine.transition(GAME_STATES.WIN);
       }
     }
@@ -9560,7 +9938,7 @@
       const mode = this.sim.gameMode || this.gameMode || "campaign";
       if (mode === "campaign") {
         // Never spawn AI opponents in original Level 1 Drift Training
-        return level.index >= 1;
+        return typeof level.aiEnabled === "boolean" ? level.aiEnabled : level.index >= 1;
       }
       return mode === "survival" || mode === "score_attack";
     }
@@ -9570,8 +9948,13 @@
       const n = pts.length;
       const racers = [];
       const maxLane = Math.max(20, track.roadHalfWidth - 30);
+      const targetCount = clamp(
+        track.level.aiCount || AI_PERSONALITIES.length,
+        1,
+        AI_PERSONALITIES.length
+      );
 
-      for (let i = 0; i < AI_PERSONALITIES.length; i += 1) {
+      for (let i = 0; i < targetCount; i += 1) {
         const personality = AI_PERSONALITIES[i];
         const spawnIdx = (i * 5 + 10) % n;
         const pt = pts[spawnIdx];
@@ -9996,6 +10379,7 @@
 
     handleObjectiveComplete(level) {
       this.updateActiveMission(0, true);
+      const progResult = this.campaignProgress.completeLevel(level.index);
       this.achievementManager.recordLevelCompleted(level, this.sim.runCollisions);
       // Save completed attempt for future Ghost Racing replay
       if (this.sim.ghostRecording && this.sim.ghostRecording.length >= 1) {
@@ -10013,10 +10397,11 @@
         );
       }
 
+      const baseReward = level.rewardBase || 400 + level.index * 150;
       if (level.index < LEVELS.length - 1) {
         const timeBonus =
           level.timerMode === "countdown" ? Math.round(this.sim.timeRemaining * 10) : 0;
-        const levelBonus = 400 + level.index * 150 + timeBonus;
+        const levelBonus = baseReward + timeBonus;
         this.sim.score += levelBonus;
         this.sim.levelScore += levelBonus;
         this.recordCompletedReplay(level);
@@ -10029,6 +10414,20 @@
         if (this.sim.newDriftRecordThisRun) {
           this.sim.newRecordBadges.push("NEW DRIFT RECORD!");
         }
+        if (progResult.newlyUnlockedIndex !== null) {
+          const unlockedLvl = LEVELS[progResult.newlyUnlockedIndex];
+          this.sim.newRecordBadges.push(
+            `UNLOCKED LVL ${unlockedLvl.code}: ${unlockedLvl.name}!`
+          );
+        }
+        this.hud.renderLevelCards(
+          this.currentLevelIndex,
+          this.campaignProgress.getSnapshot(),
+          {
+            data: this.recordsManager.data,
+            recentUpdatedLevels: this.recordsManager.recentUpdatedLevels,
+          }
+        );
         this.hud.updateTelemetry(
           this.sim,
           level,
@@ -10039,7 +10438,7 @@
       } else {
         const timeBonus = Math.round(this.sim.timeRemaining * 15);
         const livesBonus = Math.max(0, this.sim.lives) * 200;
-        const levelBonus = 800 + timeBonus + livesBonus;
+        const levelBonus = baseReward + timeBonus + livesBonus;
         this.sim.score += levelBonus;
         this.sim.levelScore += levelBonus;
         this.recordCompletedReplay(level);
@@ -10052,6 +10451,14 @@
         if (this.sim.newDriftRecordThisRun) {
           this.sim.newRecordBadges.push("NEW DRIFT RECORD!");
         }
+        this.hud.renderLevelCards(
+          this.currentLevelIndex,
+          this.campaignProgress.getSnapshot(),
+          {
+            data: this.recordsManager.data,
+            recentUpdatedLevels: this.recordsManager.recentUpdatedLevels,
+          }
+        );
         this.hud.updateTelemetry(
           this.sim,
           level,
