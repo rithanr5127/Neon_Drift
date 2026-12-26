@@ -267,6 +267,166 @@ body {
   box-shadow: 0 0 16px rgba(0, 245, 255, 0.6);
 }
 
+.hud-card--overdrive {
+  min-width: 144px;
+  border-color: rgba(157, 78, 221, 0.52);
+  background: rgba(14, 6, 30, 0.84);
+  cursor: pointer;
+  transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
+}
+
+.hud-card--overdrive[hidden] {
+  display: none;
+}
+
+.hud-card--overdrive[data-overdrive="ready"] {
+  border-color: #00f5ff;
+  box-shadow: 0 0 18px rgba(0, 245, 255, 0.62);
+}
+
+.hud-card--overdrive[data-overdrive="active"] {
+  border-color: #ff00cc;
+  background: rgba(44, 10, 56, 0.9);
+  box-shadow: 0 0 22px rgba(255, 0, 204, 0.68);
+}
+
+.overdrive-track {
+  border-color: rgba(0, 245, 255, 0.3);
+}
+
+.overdrive-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #9d4edd, #00f5ff, #ff00cc);
+  box-shadow: 0 0 12px rgba(0, 245, 255, 0.65);
+  transition: width 80ms linear;
+}
+
+.touch-btn--overdrive {
+  min-width: 90px;
+  padding: 0.45rem 0.7rem;
+  border-color: #00f5ff;
+  background: rgba(18, 8, 38, 0.86);
+  color: #eef6ff;
+  box-shadow: 0 0 18px rgba(0, 245, 255, 0.55);
+}
+
+.touch-btn--overdrive[hidden] {
+  display: none;
+}
+
+.panel--championship {
+  border-color: rgba(255, 0, 204, 0.58);
+  box-shadow: 0 0 36px rgba(157, 78, 221, 0.35), 0 0 22px rgba(0, 245, 255, 0.22);
+}
+
+.champ-objectives-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+  margin: 0.85rem 0 1.05rem;
+  text-align: left;
+}
+
+.champ-obj-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.62rem 0.78rem;
+  background: rgba(14, 7, 30, 0.82);
+  border: 1px solid rgba(0, 245, 255, 0.28);
+  border-radius: var(--radius-sm);
+}
+
+.champ-obj-tag {
+  font-size: 0.62rem;
+  letter-spacing: 0.1em;
+  color: var(--neon-cyan);
+  font-weight: 700;
+}
+
+.champ-obj-card strong {
+  font-size: 0.86rem;
+  color: #eef6ff;
+}
+
+.champ-obj-card span:last-child {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.action-stack--inline {
+  flex-direction: row;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.win-champ-awards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45rem;
+  margin-bottom: 0.65rem;
+}
+
+.champ-trophy-badge,
+.champ-achieve-pill,
+.champ-drift-pill {
+  padding: 0.24rem 0.58rem;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  border: 1px solid rgba(255, 0, 204, 0.52);
+  background: rgba(34, 10, 52, 0.78);
+  color: #eef6ff;
+}
+
+.champ-trophy-badge {
+  border-color: #ffd60a;
+  color: #ffd60a;
+  background: rgba(46, 32, 6, 0.78);
+}
+
+.win-campaign-summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin: 0.7rem 0 0.9rem;
+}
+
+.win-sector-pill {
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+  padding: 0.4rem 0.42rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(0, 245, 255, 0.34);
+  background: rgba(12, 8, 28, 0.85);
+  text-align: center;
+}
+
+.win-sector-pill strong {
+  font-size: 0.65rem;
+  color: var(--neon-cyan);
+}
+
+.win-sector-pill span {
+  font-size: 0.6rem;
+  color: var(--text-muted);
+}
+
+@media (max-width: 680px) {
+  .champ-objectives-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .win-campaign-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .hud-card--gamepad {
   min-width: 120px;
   border-color: rgba(142, 164, 200, 0.24);
@@ -1279,6 +1439,7 @@ body {
   .hud-card--mission,
   .hud-card--weather,
   .hud-card--storm,
+  .hud-card--overdrive,
   .hud-card--gamepad {
     min-width: 0;
   }

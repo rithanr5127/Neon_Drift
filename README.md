@@ -107,12 +107,13 @@ Accessible from the **Main Menu** and **Pause Menu** (`Records`), stored locally
 - **Confirmed Reset**: Clearing saved records requires an explicit two-step inline confirmation dialog before deleting stored telemetry.
 
 ### Achievement & Trophy System
-Unlock 11 persistent trophies stored locally in `localStorage` (`neonDriftAchievements`) and viewable anytime from the **Main Menu** or **Pause Menu** (`Trophies`):
+Unlock 12 persistent trophies stored locally in `localStorage` (`neonDriftAchievements`) and viewable anytime from the **Main Menu** or **Pause Menu** (`Trophies`):
 - **First Victory** (`Bronze`): Clear your first Neon Drift sector.
 - **Perfect Drift** (`Silver`): Finish a clean `250+` point drift combo with no wall collisions.
 - **Core Collector** (`Silver`): Collect `25` Energy Cores across real races.
 - **Untouchable** (`Gold`): Clear any obstacle challenge sector (Levels 02–05) with `0` collisions.
 - **Boost Master** (`Silver`): Sustain Nitro Boost for `10.0s` cumulative in real races.
+- **Overdrive Surge** (`Gold`): Ignite Eclipse Overdrive during Level 05 (`ECLIPSE OVERDRIVE`).
 - **Sector Completion & Mastery Trophies**: `Training Graduate` (L01), `Neon Challenger` (L02), `Pulse Striker` (L03), `Storm Survivor` (L04), `Eclipse Champion` (L05), and `Neon Grandmaster` (all 5 sectors cleared).
 - **Live Toast Queue**: Queued gold achievement notification banners announce unlocks in real time without unlocking during tutorials or invalid runs.
 
@@ -194,17 +195,17 @@ Upgrades visual polish while preserving **NEON DRIFT**'s cyan/magenta palette an
 - **Optional & Mandatory Goals**: Collect **12 Energy Cores** (`16` active on track) plus up to `4` optional overcharged **Storm-Energy Collectibles** (`+250` score & `+35%` boost), then cross the unlocked **Finish Gate** before the **70-second countdown** expires.
 - **Rewards & Unlocking**: Awards **Completion Bonus**, **Storm-Survivor Bonus**, **Clean-Driving Bonus**, and **Clean Storm Drift** bonuses integrated into Score, Personal Records, and Achievements; completing Level 04 unlocks **Level 05 — ECLIPSE OVERDRIVE**.
 
-### Level 05 — ECLIPSE OVERDRIVE
-- **Track**: Championship solar-eclipse tri-lobe corona circuit (`#140a1a`) with concentric corona rings and mist-to-storm weather shifts.
-- **Hazards**: 12 high-speed agile championship blockers, 3 AI rivals, and **3 Lives**.
-- **Timer**: **60-second countdown timer** (Normal).
-- **Objective**: Collect **16 Energy Cores** on orbital corona apexes before time runs out or lives expire to achieve **FINAL VICTORY (`WIN`)**.
+### Level 05 — ECLIPSE OVERDRIVE (`Extreme • Championship Finale`)
+- **Track & Atmosphere**: Original 16-point deep-purple/magenta/cyan Championship Corona Circuit (`#05020d` / `#120722`) beneath a central Artificial Solar Eclipse, featuring wide championship straights, narrow eclipse chicane passages, technical S-curves, `3` sequential Track Checkpoints, and a highlighted **Championship Finish Gate**.
+- **Eclipse Overdrive Mechanic**: Charge Overdrive (`0% -> 100%`) by collecting cores (`+22%`) and clean drifting (`+20%/s`). Press **`[E]`**, **`Boost`** (when ready), or tap the HUD/touch **OVERDRIVE** button to activate a balanced `5.5s` Surge (`+18%` top speed, infinite free Nitro, `+24%` cornering grip, `2x` score & drift multiplier, followed by a `7.0s` cooldown).
+- **Championship Flow & Presentation**: Entering Level 05 displays the **Championship Finale Briefing** with final objectives followed by a **`3 - 2 - 1 - ECLIPSE!`** launch countdown; finishing awards the **Eclipse Champion Trophy**, Champion/Drift/Clean bonuses, and a complete **5-Level Campaign Summary** persisted in `localStorage`.
+- **Objective**: Collect **14 Energy Cores**, clear **Checkpoints 1 → 3**, and cross the **Finish Gate** within the **75-second countdown** (Normal) against `12` moving blockers and `3` AI rivals to achieve **CHAMPIONSHIP VICTORY (`WIN`)**.
 
 ## Scoring & Mechanics
 
 - **Drifting**: High-speed cornering or brake-assisted turns lower lateral grip for controlled arcade slides, leaving neon tire marks, sparks, and earning continuous drift points.
 - **Boost Energy Cores**: Each collected core restores boost energy (`+25%` on Normal) and awards `+150` points.
-- **Completion Bonuses**: Clearing each sector awards progressive base bonuses (`+400` L1, `+550` L2, `+700` L3, `+850` L4 plus `×10/s` remaining countdown time; `+1000` on L5 plus `×15/s` remaining time and `×200/life` remaining).
+- **Completion Bonuses**: Clearing each sector awards progressive base bonuses (`+400` L1, `+550` L2, `+700` L3, `+900` L4 plus Storm-Survivor/Clean bonuses; `+1200` on L5 plus `×15/s` remaining time, `×200/life` remaining, `+500` Eclipse Champion Award, Precision Drift Bonus, and Clean Finale Bonus).
 
 ### Cross-Platform Responsiveness & Performance
 Built for consistent 60 FPS operation across **Windows desktops/laptops**, **tablets**, **Android phones**, and **iPhones** (portrait & landscape):

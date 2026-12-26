@@ -6,6 +6,7 @@
    */
   const GAME_STATES = Object.freeze({
     MENU: "MENU",
+    CHAMP_INTRO: "CHAMP_INTRO",
     PLAYING: "PLAYING",
     PAUSED: "PAUSED",
     LEVEL_COMPLETE: "LEVEL_COMPLETE",
@@ -289,48 +290,53 @@
       index: 4,
       code: "05",
       name: "ECLIPSE OVERDRIVE",
-      tier: "FINAL ECLIPSE",
-      difficultyTag: "MASTER",
+      tier: "CHAMPIONSHIP FINALE",
+      difficultyTag: "EXTREME",
       environment: "eclipse",
-      bgColor: "#09040e",
-      roadColor: "#140a1a",
+      bgColor: "#05020d",
+      roadColor: "#120722",
       description:
-        "Championship solar-eclipse corona circuit with 12 agile blockers and a 60s countdown. Collect 16 energy cores.",
-      accentPrimary: "#ff6b35",
-      accentSecondary: "#00f5ff",
-      driftAccent: "#ff00cc",
-      gridGlow: "rgba(255, 107, 53, 0.16)",
+        "Ultimate solar-eclipse championship finale: collect 14 cores, clear 3 checkpoints, surge Overdrive & cross finish in 75s.",
+      accentPrimary: "#00f5ff",
+      accentSecondary: "#ff00cc",
+      driftAccent: "#0088ff",
+      gridGlow: "rgba(157, 78, 221, 0.18)",
       singleScreen: false,
-      roadHalfWidth: 106,
+      roadHalfWidth: 112,
       timerMode: "countdown",
-      timeLimit: 60,
+      timeLimit: 75,
       hasObstacles: true,
       lives: 3,
-      energyTarget: 16,
-      energyOrbCount: 20,
-      orbRespawnTime: 5.4,
+      energyTarget: 14,
+      energyOrbCount: 18,
+      orbRespawnTime: 5.2,
       spawnIndex: 4,
       aiEnabled: true,
       aiCount: 3,
-      rewardBase: 1000,
+      rewardBase: 1200,
       routeStyle: "eclipse",
-      weather: { initial: "mist", shiftWeather: "storm", shiftProgress: 0.45 },
+      eclipseZones: true,
+      requiresCheckpoints: true,
+      requiresFinishGate: true,
+      overdriveEnabled: true,
+      weather: { initial: "mist", shiftWeather: "storm", shiftProgress: 0.5 },
       controlPoints: [
-        { x: -360, y: -820 },
-        { x: 240, y: -840 },
-        { x: 820, y: -640 },
-        { x: 1220, y: -220 },
-        { x: 960, y: 60 },
-        { x: 1240, y: 420 },
-        { x: 820, y: 800 },
-        { x: 340, y: 860 },
-        { x: 20, y: 420 },
-        { x: -320, y: 860 },
-        { x: -880, y: 760 },
-        { x: -1240, y: 340 },
-        { x: -860, y: -40 },
-        { x: -1240, y: -420 },
-        { x: -860, y: -760 },
+        { x: -460, y: -860 },
+        { x: 380, y: -860 },
+        { x: 1040, y: -740 },
+        { x: 1320, y: -280 },
+        { x: 880, y: -80 },
+        { x: 1340, y: 240 },
+        { x: 1080, y: 740 },
+        { x: 460, y: 880 },
+        { x: 60, y: 460 },
+        { x: -340, y: 880 },
+        { x: -960, y: 820 },
+        { x: -1340, y: 400 },
+        { x: -880, y: 40 },
+        { x: -1320, y: -320 },
+        { x: -1120, y: -740 },
+        { x: -780, y: -840 },
       ],
     },
   ]);
@@ -1437,6 +1443,13 @@
       glyph: "05",
     },
     {
+      id: "overdrive_master",
+      title: "OVERDRIVE SURGE",
+      desc: "Ignite Eclipse Overdrive during the Level 05 Championship Finale.",
+      tier: "GOLD",
+      glyph: "⚡",
+    },
+    {
       id: "all_levels_complete",
       title: "NEON GRANDMASTER",
       desc: "Complete all 5 Neon Drift campaign levels.",
@@ -1570,6 +1583,10 @@
       if (this.stats.totalBoostSeconds >= 10.0) {
         this.unlock("boost_master");
       }
+    }
+
+    recordOverdriveActivated() {
+      this.unlock("overdrive_master");
     }
 
     recordLevelCompleted(level, runCollisions) {
@@ -2970,6 +2987,11 @@
           }
           return;
         }
+        if (code === "KeyE") {
+          if (this.onOverdriveTrigger) {
+            this.onOverdriveTrigger();
+          }
+        }
       }
 
       this.keys.add(code);
@@ -3115,6 +3137,7 @@
       const count = raw.length;
       const zoneMeta = new Array(count);
       const rawHalfWidths = new Array(count);
+      const hasZoneVariation = Boolean(this.level.cyberstormZones || this.level.eclipseZones);
       for (let i = 0; i < count; i += 1) {
         const prog = i / count;
         let zone = "normal";
@@ -3142,6 +3165,16 @@
             zone = "narrow";
             targetHw = 88;
           }
+        } else if (this.level.eclipseZones) {
+          if (
+            (prog >= 0.19 && prog <= 0.32) ||
+            (prog >= 0.64 && prog <= 0.76)
+          ) {
+            zone = "narrow";
+            targetHw = 86;
+          } else if (prog <= 0.10 || (prog >= 0.48 && prog <= 0.57)) {
+            targetHw = 118;
+          }
         }
         zoneMeta[i] = zone;
         rawHalfWidths[i] = targetHw;
@@ -3150,7 +3183,7 @@
       // Smooth variable half-widths along the closed circuit so rails never kink
       const halfWidths = new Array(count);
       for (let i = 0; i < count; i += 1) {
-        if (!this.level.cyberstormZones) {
+        if (!hasZoneVariation) {
           halfWidths[i] = this.roadHalfWidth;
           continue;
         }
@@ -3224,6 +3257,27 @@
         width: Math.max(1, maxX - minX),
         height: Math.max(1, maxY - minY),
       };
+
+      this.checkpoints = [];
+      if (this.level.requiresCheckpoints && this.points.length > 0) {
+        const cpFracs = [0.25, 0.50, 0.75];
+        for (let c = 0; c < cpFracs.length; c += 1) {
+          const idx = Math.floor(cpFracs[c] * this.points.length) % this.points.length;
+          const pt = this.points[idx];
+          this.checkpoints.push({
+            id: c + 1,
+            frac: cpFracs[c],
+            index: idx,
+            x: pt.x,
+            y: pt.y,
+            tx: pt.tx,
+            ty: pt.ty,
+            nx: pt.nx,
+            ny: pt.ny,
+            halfWidth: pt.halfWidth || this.roadHalfWidth,
+          });
+        }
+      }
     }
 
     buildCachedPaths() {
@@ -3949,8 +4003,10 @@
       this.wallFlash = Math.max(0, this.wallFlash - dt * 3.5);
       this.invulnTimer = Math.max(0, this.invulnTimer - dt);
 
-      this.isBoosting = wantBoost && sim.boostEnergy > 0.5;
-      if (this.isBoosting) {
+      this.isBoosting =
+        (wantBoost || (sim && sim.overdriveState === "active")) &&
+        (sim.boostEnergy > 0.5 || (sim && sim.overdriveState === "active"));
+      if (this.isBoosting && (!sim || sim.overdriveState !== "active")) {
         sim.boostEnergy = Math.max(0, sim.boostEnergy - 24 * dt);
         if (sim.boostEnergy <= 0) {
           this.isBoosting = false;
@@ -3993,7 +4049,9 @@
 
       const activePowerId = sim && sim.activePowerUp ? sim.activePowerUp.id : "";
       const hasSpeedSurge = activePowerId === "speed";
-      const scoreMult = activePowerId === "multiplier" ? 2 : 1;
+      const inOverdrive = Boolean(sim && sim.overdriveState === "active");
+      const scoreMult =
+        (activePowerId === "multiplier" ? 2 : 1) * (inOverdrive ? 2 : 1);
 
       if (throttle > 0) {
         forwardSpeed += (hasSpeedSurge ? 900 : 700) * dt;
@@ -4021,13 +4079,15 @@
         forwardSpeed *= Math.exp(-1.4 * dt);
       }
 
-      const maxForwardSpeed = hasSpeedSurge
-        ? this.isBoosting
-          ? 860
-          : 670
-        : this.isBoosting
-          ? 790
-          : 540;
+      const overdriveSpeedMult = inOverdrive ? 1.18 : 1.0;
+      const maxForwardSpeed =
+        (hasSpeedSurge
+          ? this.isBoosting
+            ? 860
+            : 670
+          : this.isBoosting
+            ? 790
+            : 540) * overdriveSpeedMult;
       if (forwardSpeed > maxForwardSpeed) {
         forwardSpeed -= (forwardSpeed - maxForwardSpeed) * Math.min(1, 5.5 * dt);
       }
@@ -4038,9 +4098,14 @@
           : this.currentZone === "safe"
             ? 1.06
             : 1.0;
+      const overdriveGripMult = inOverdrive ? 1.24 : 1.0;
       const baseLateralGrip = initiatingSlide ? 3.1 : steerInput === 0 ? 11.5 : 10.5;
       const lateralGrip =
-        baseLateralGrip * difficulty.gripAssistMult * weather.gripMult * zoneGripMult;
+        baseLateralGrip *
+        difficulty.gripAssistMult *
+        weather.gripMult *
+        zoneGripMult *
+        overdriveGripMult;
       lateralSpeed *= Math.exp(-lateralGrip * dt);
 
       const maxLateral = Math.max(85, Math.abs(forwardSpeed) * 0.68);
@@ -4574,6 +4639,10 @@
 
       this.drawSpeedLines(ctx, w, h, car, sim, state);
 
+      if (sim.launchCountdown > 0 && state === GAME_STATES.PLAYING) {
+        this.drawLaunchCountdown(ctx, w, h, level, sim);
+      }
+
       if (sim.transitionTimer > 0 && state === GAME_STATES.PLAYING) {
         this.drawTransitionSweep(ctx, w, h, level, sim);
       }
@@ -4652,14 +4721,28 @@
         }
         ctx.stroke();
       } else if (level.environment === "eclipse") {
-        // Concentric solar-eclipse corona rings at arena center
-        const ringRadii = [190, 340, 510];
+        // Artificial solar-eclipse corona at arena center (deep purple, cyan, magenta)
+        const vfx = this.getEffectiveVfx();
+        const outerGrad = ctx.createRadialGradient(0, 0, 80, 0, 0, 460);
+        outerGrad.addColorStop(0, "rgba(0, 0, 0, 0.95)");
+        outerGrad.addColorStop(0.28, "rgba(157, 78, 221, 0.28)");
+        outerGrad.addColorStop(0.55, "rgba(255, 0, 204, 0.14)");
+        outerGrad.addColorStop(0.82, "rgba(0, 245, 255, 0.08)");
+        outerGrad.addColorStop(1, "rgba(5, 2, 13, 0)");
+        ctx.fillStyle = outerGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, 460, 0, Math.PI * 2);
+        ctx.fill();
+
+        const ringRadii = [125, 230, 355, 490];
         for (let i = 0; i < ringRadii.length; i += 1) {
           ctx.strokeStyle =
-            i % 2 === 0
-              ? "rgba(255, 107, 53, 0.20)"
-              : "rgba(0, 245, 255, 0.14)";
-          ctx.lineWidth = 2;
+            i === 0
+              ? "rgba(255, 0, 204, 0.42)"
+              : i % 2 === 0
+                ? `rgba(0, 245, 255, ${(0.2 * Math.max(0.4, vfx)).toFixed(3)})`
+                : `rgba(157, 78, 221, ${(0.22 * Math.max(0.4, vfx)).toFixed(3)})`;
+          ctx.lineWidth = i === 0 ? 3.2 : 1.8;
           ctx.beginPath();
           ctx.arc(0, 0, ringRadii[i], 0, Math.PI * 2);
           ctx.stroke();
@@ -4747,6 +4830,42 @@
         ctx.lineTo(-9, 12);
         ctx.stroke();
         ctx.restore();
+      }
+
+      if (this.track.checkpoints && this.track.checkpoints.length > 0) {
+        const curCpIdx = sim ? sim.checkpointIndex || 0 : 0;
+        for (let c = 0; c < this.track.checkpoints.length; c += 1) {
+          const cp = this.track.checkpoints[c];
+          const cleared = c < curCpIdx;
+          const isNext = c === curCpIdx;
+          const cpColor = cleared
+            ? "rgba(0, 255, 157, 0.68)"
+            : isNext
+              ? "#00f5ff"
+              : "rgba(157, 78, 221, 0.52)";
+          const cpHw = cp.halfWidth || this.track.roadHalfWidth;
+
+          ctx.save();
+          ctx.translate(cp.x, cp.y);
+          ctx.rotate(Math.atan2(cp.ty, cp.tx));
+          ctx.strokeStyle = cpColor;
+          ctx.lineWidth = isNext ? 4 : 2.5;
+          ctx.setLineDash(cleared ? [] : [8, 6]);
+          ctx.beginPath();
+          ctx.moveTo(0, -cpHw + 4);
+          ctx.lineTo(0, cpHw - 4);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = cpColor;
+          ctx.font = '700 10px "Cascadia Code", Consolas, monospace';
+          ctx.textAlign = "center";
+          ctx.save();
+          ctx.rotate(Math.PI * 0.5);
+          ctx.fillText(cleared ? `CP${cp.id} OK` : `CP ${cp.id}/3`, 0, -10);
+          ctx.restore();
+          ctx.restore();
+        }
       }
 
       const startPt = pts[0];
@@ -5793,6 +5912,7 @@
         invulnTimer = 0,
         wallFlash = 0,
         activePower = null,
+        overdriveActive = false,
         showHeadlights = false,
       } = opts;
 
@@ -5806,7 +5926,9 @@
       const auraColor =
         invulnTimer > 0 || wallFlash > 0.1
           ? "rgba(255, 60, 140, 0.28)"
-          : activePower
+          : overdriveActive
+            ? "rgba(0, 245, 255, 0.34)"
+            : activePower
             ? `rgba(${activePower.rgb}, 0.26)`
             : isBoosting
               ? "rgba(255, 0, 204, 0.24)"
@@ -6097,6 +6219,7 @@
         invulnTimer: car.invulnTimer,
         wallFlash: car.wallFlash,
         activePower,
+        overdriveActive: Boolean(sim && sim.overdriveState === "active"),
         showHeadlights: true,
       });
 
@@ -6360,6 +6483,43 @@
         goalMsg = modeCfg.rule.toUpperCase();
       }
       ctx.fillText(goalMsg, w * 0.5, by + 42);
+      ctx.restore();
+    }
+
+    drawLaunchCountdown(ctx, w, h, level, sim) {
+      const rem = Math.max(0, sim.launchCountdown || 0);
+      if (rem <= 0) return;
+      const label =
+        rem > 1.4
+          ? "3"
+          : rem > 0.7
+            ? "2"
+            : rem > 0.18
+              ? "1"
+              : "ECLIPSE!";
+
+      ctx.save();
+      ctx.fillStyle = "rgba(5, 2, 13, 0.42)";
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = '900 54px "Cascadia Code", Consolas, monospace';
+      ctx.fillStyle = label === "ECLIPSE!" ? "#ff00cc" : "#00f5ff";
+      if (!this.visualSettings.highContrastHud) {
+        ctx.shadowColor = label === "ECLIPSE!" ? "#ff00cc" : "#00f5ff";
+        ctx.shadowBlur = 24;
+      }
+      ctx.fillText(label, w * 0.5, h * 0.44);
+
+      ctx.shadowBlur = 0;
+      ctx.font = '700 12px "Cascadia Code", Consolas, monospace';
+      ctx.fillStyle = "#eef6ff";
+      ctx.fillText(
+        `FINAL CHAMPIONSHIP // ${level.name}`,
+        w * 0.5,
+        h * 0.44 + 46
+      );
       ctx.restore();
     }
 
@@ -6633,6 +6793,10 @@
         gamepadText: document.getElementById("hud-gamepad"),
         weatherText: document.getElementById("hud-weather"),
         stormAlertText: document.getElementById("hud-storm-alert"),
+        overdriveStatus: document.getElementById("hud-overdrive-status"),
+        overdriveFill: document.getElementById("hud-overdrive-fill"),
+        overdriveBarWrap: document.getElementById("hud-overdrive-bar-wrap"),
+        btnOverdriveTrigger: document.getElementById("btn-overdrive-trigger"),
 
         cardObjective: document.getElementById("hud-card-objective"),
         cardLives: document.getElementById("hud-card-lives"),
@@ -6641,6 +6805,7 @@
         cardBoost: document.getElementById("hud-card-boost"),
         cardWeather: document.getElementById("hud-card-weather"),
         cardStorm: document.getElementById("hud-card-storm"),
+        cardOverdrive: document.getElementById("hud-card-overdrive"),
         cardGamepad: document.getElementById("hud-card-gamepad"),
 
         menuSelectedLevel: document.getElementById("menu-selected-level"),
@@ -6684,6 +6849,10 @@
         summaryWinCores: document.getElementById("summary-win-cores"),
         summaryWinLives: document.getElementById("summary-win-lives"),
         summaryWinRecords: document.getElementById("summary-win-records"),
+        winChampAwards: document.getElementById("win-champ-awards"),
+        summaryWinAchievements: document.getElementById("summary-win-achievements"),
+        summaryWinDrift: document.getElementById("summary-win-drift"),
+        winCampaignSummary: document.getElementById("win-campaign-summary"),
 
         gameOverReason: document.getElementById("gameover-reason"),
         summaryGoScore: document.getElementById("summary-go-score"),
@@ -6693,6 +6862,7 @@
 
         overlays: {
           [GAME_STATES.MENU]: document.getElementById("overlay-menu"),
+          [GAME_STATES.CHAMP_INTRO]: document.getElementById("overlay-championship-intro"),
           [GAME_STATES.PAUSED]: document.getElementById("overlay-paused"),
           [GAME_STATES.LEVEL_COMPLETE]: document.getElementById("overlay-level-complete"),
           [GAME_STATES.WIN]: document.getElementById("overlay-win"),
@@ -6843,6 +7013,16 @@
       bindClick("btn-hud-pause", () => this.handlers.onTogglePause());
       bindClick("btn-hud-levels", () => this.handlers.onHudLevels());
       bindClick("btn-hud-restart", () => this.handlers.onRestart());
+      bindClick("btn-champ-launch", () => {
+        if (this.handlers.onChampLaunch) this.handlers.onChampLaunch();
+      });
+      bindClick("btn-champ-menu", () => this.handlers.onMenu());
+      bindClick("hud-card-overdrive", () => {
+        if (this.handlers.onOverdriveTrigger) this.handlers.onOverdriveTrigger();
+      });
+      bindClick("btn-overdrive-trigger", () => {
+        if (this.handlers.onOverdriveTrigger) this.handlers.onOverdriveTrigger();
+      });
 
       bindClick("btn-close-levels", () => this.closeLevelSelect());
       bindClick("btn-launch-selected", () => {
@@ -8021,6 +8201,36 @@
           ? `${sim.lives} / ${maxLives}`
           : "TRAINING";
         this.renderRecordBadges(this.el.summaryWinRecords, sim.newRecordBadges);
+
+        const isChampWin = modeId === "campaign" && level.index === LEVELS.length - 1;
+        if (this.el.winChampAwards) {
+          this.el.winChampAwards.hidden = !isChampWin;
+          if (isChampWin) {
+            if (this.el.summaryWinDrift) {
+              this.el.summaryWinDrift.textContent = `BEST DRIFT: ${Math.round(sim.sessionBestDrift || 0)}`;
+            }
+            if (this.el.summaryWinAchievements && this.handlers.getAchievementsSnapshot) {
+              const ach = this.handlers.getAchievementsSnapshot();
+              this.el.summaryWinAchievements.textContent = `TROPHIES: ${ach.unlockedCount} / ${ACHIEVEMENTS.length}`;
+            }
+          }
+        }
+        if (this.el.winCampaignSummary) {
+          this.el.winCampaignSummary.hidden = !isChampWin;
+          if (isChampWin && this.handlers.getRecordsSnapshot) {
+            const recSnap = this.handlers.getRecordsSnapshot();
+            const recLvls = (recSnap && recSnap.data && recSnap.data.levels) || {};
+            this.el.winCampaignSummary.innerHTML = "";
+            for (const lvl of LEVELS) {
+              const rec = recLvls[String(lvl.index)] || { bestScore: 0, bestTime: null };
+              const pill = document.createElement("div");
+              pill.className = "win-sector-pill";
+              pill.setAttribute("role", "listitem");
+              pill.innerHTML = `<strong>LVL ${lvl.code}</strong><span>${rec.bestScore > 0 ? this.formatScore(rec.bestScore) : "CLEARED"}</span>`;
+              this.el.winCampaignSummary.appendChild(pill);
+            }
+          }
+        }
       } else if (state === GAME_STATES.GAME_OVER) {
         this.el.gameOverReason.textContent = sim.gameOverReason || "CHASSIS OFFLINE";
         this.el.summaryGoScore.textContent = formattedScore;
@@ -8057,6 +8267,8 @@
         objStr = `STEP ${sim.tutorialStep || 1}/6`;
       } else if (modeId === "campaign" && level.requiresFinishGate && sim.finishGateActive) {
         objStr = `FINISH (${sim.energyCollected}/${level.energyTarget})`;
+      } else if (modeId === "campaign" && level.requiresCheckpoints) {
+        objStr = `${sim.energyCollected}/${level.energyTarget} • CP ${sim.checkpointIndex || 0}/${sim.checkpointsTotal || 3}`;
       } else if (modeId === "time_trial") {
         objStr = `${Math.min(GAME_MODES.time_trial.targetLaps, sim.lapsCompleted)} / ${GAME_MODES.time_trial.targetLaps} LAPS`;
       } else if (modeId === "survival") {
@@ -8114,6 +8326,51 @@
       if (cache.lowTimePulse !== lowTimePulse) {
         cache.lowTimePulse = lowTimePulse;
         this.el.cardTimer.classList.toggle("is-danger-pulse", lowTimePulse);
+      }
+
+      if (this.el.cardOverdrive) {
+        const showOd = Boolean(
+          level &&
+            level.overdriveEnabled &&
+            !tutorialActive &&
+            (modeId === "campaign" || modeId === "time_trial" || modeId === "score_attack")
+        );
+        if (cache.showOverdrive !== showOd) {
+          cache.showOverdrive = showOd;
+          this.el.cardOverdrive.hidden = !showOd;
+        }
+        if (showOd) {
+          const odState = sim.overdriveState || "charging";
+          let odText = `${Math.round(sim.overdriveCharge || 0)}%`;
+          let odPct = clamp(Math.round(sim.overdriveCharge || 0), 0, 100);
+          if (odState === "ready") {
+            odText = "READY [E]";
+            odPct = 100;
+          } else if (odState === "active") {
+            odText = `SURGE ${(sim.overdriveTimer || 0).toFixed(1)}S`;
+            odPct = clamp(Math.round(((sim.overdriveTimer || 0) / 5.5) * 100), 0, 100);
+          } else if (odState === "cooldown") {
+            odText = `COOL ${(sim.overdriveTimer || 0).toFixed(1)}S`;
+            odPct = 0;
+          }
+          const odKey = `${odState}:${odText}:${odPct}`;
+          if (cache.odKey !== odKey) {
+            cache.odKey = odKey;
+            this.el.cardOverdrive.dataset.overdrive = odState;
+            if (this.el.overdriveStatus) this.el.overdriveStatus.textContent = odText;
+            if (this.el.overdriveFill) this.el.overdriveFill.style.width = `${odPct}%`;
+            if (this.el.overdriveBarWrap) {
+              this.el.overdriveBarWrap.setAttribute("aria-valuenow", String(odPct));
+            }
+          }
+        }
+        if (this.el.btnOverdriveTrigger) {
+          const triggerVisible = showOd && sim.overdriveState === "ready";
+          if (cache.odTriggerVisible !== triggerVisible) {
+            cache.odTriggerVisible = triggerVisible;
+            this.el.btnOverdriveTrigger.hidden = !triggerVisible;
+          }
+        }
       }
 
       if (this.el.cardStorm) {
@@ -8543,6 +8800,8 @@
         onResume: () => this.resumeGame(),
         onMenu: () => this.goToMenu(),
         onNextLevel: () => this.nextLevel(),
+        onChampLaunch: () => this.startChampionshipFinale(),
+        onOverdriveTrigger: () => this.activateOverdrive(),
         onHudLevels: () => this.openLevelsFromHud(),
         onSelectDifficulty: (diffId) => this.setDifficulty(diffId),
         onMenuClick: () => {
@@ -8725,6 +8984,9 @@
       this.input.onMuteToggle = () => {
         this.audio.unlock();
         this.settings.update({ muted: !this.settings.data.muted });
+      };
+      this.input.onOverdriveTrigger = () => {
+        this.activateOverdrive();
       };
 
       this.input.onCloseModal = () => {
@@ -8971,11 +9233,15 @@
       this.campaignProgress.setLastPlayed(index);
       this.configureLevelSession(index, true);
       this.hud.closeLevelSelect();
-      if (!this.stateMachine.is(GAME_STATES.PLAYING)) {
-        this.stateMachine.transition(GAME_STATES.PLAYING);
+      const targetState =
+        index === 4 && (this.sim.gameMode === "campaign" || this.gameMode === "campaign")
+          ? GAME_STATES.CHAMP_INTRO
+          : GAME_STATES.PLAYING;
+      if (!this.stateMachine.is(targetState)) {
+        this.stateMachine.transition(targetState);
       } else {
         this.hud.syncState(
-          GAME_STATES.PLAYING,
+          targetState,
           this.sim,
           this.getCurrentLevel(),
           this.tutorial.active,
@@ -8983,6 +9249,14 @@
         );
       }
       return true;
+    }
+
+    startChampionshipFinale() {
+      this.sim.launchCountdown = 2.1;
+      this.sim.bannerTimer = 0;
+      this.audio.unlock();
+      this.audio.playThrottleKick();
+      this.stateMachine.transition(GAME_STATES.PLAYING);
     }
 
     selectLevel(index) {
@@ -9112,7 +9386,14 @@
       this.sim.boostEnergy = 50;
       this.sim.energyCollected = 0;
       this.sim.stormOrbsCollected = 0;
+      this.sim.checkpointIndex = 0;
+      this.sim.checkpointsTotal = level.requiresCheckpoints ? 3 : 0;
       this.sim.finishGateActive = false;
+      this.sim.overdriveCharge = 0;
+      this.sim.overdriveState = "charging";
+      this.sim.overdriveTimer = 0;
+      this.sim.overdriveActivations = 0;
+      this.sim.launchCountdown = 0;
       this.sim.stormAlertState = level.cyberstormZones ? "safe" : "clear";
       this.sim.stormAlertText = level.cyberstormZones ? "SAFE LAUNCH" : "CLEAR RUN";
       this.sim.lives = maxLives;
@@ -9450,7 +9731,11 @@
       if (nextIdx < LEVELS.length && this.campaignProgress.isUnlocked(nextIdx)) {
         this.campaignProgress.setLastPlayed(nextIdx);
         this.configureLevelSession(nextIdx, false);
-        this.stateMachine.transition(GAME_STATES.PLAYING);
+        this.stateMachine.transition(
+          nextIdx === 4 && this.gameMode === "campaign"
+            ? GAME_STATES.CHAMP_INTRO
+            : GAME_STATES.PLAYING
+        );
       } else if (nextIdx >= LEVELS.length) {
         this.stateMachine.transition(GAME_STATES.WIN);
       }
@@ -9979,6 +10264,25 @@
       }
 
       this.sim.visualTime += dt;
+
+      if (this.sim.launchCountdown > 0) {
+        const prevTick = Math.ceil(this.sim.launchCountdown / 0.7);
+        this.sim.launchCountdown = Math.max(0, this.sim.launchCountdown - dt);
+        const nextTick = Math.ceil(this.sim.launchCountdown / 0.7);
+        if (nextTick !== prevTick) {
+          this.audio.playThrottleKick();
+        }
+        if (level.hasObstacles) {
+          track.updateObstacles(
+            this.sim.obstacles,
+            this.sim.visualTime,
+            diff.obstacleSpeedMult
+          );
+        }
+        this.hud.updateTelemetry(this.sim, level, this.tutorial.active, maxLives);
+        return;
+      }
+
       this.sim.elapsedTime += dt;
       this.sim.bannerTimer = Math.max(0, this.sim.bannerTimer - dt);
       this.sim.transitionTimer = Math.max(0, (this.sim.transitionTimer || 0) - dt);
@@ -10053,6 +10357,8 @@
       }
       this.updateCollectibles(dt, level, diff);
       if (this.stateMachine.is(GAME_STATES.PLAYING) && !this.tutorial.active) {
+        this.updateOverdrive(dt, level);
+        this.updateCheckpoints(level);
         if (this.updateStormBonusOrbs(dt, level, diff)) {
           return;
         }
@@ -10714,6 +11020,13 @@
           this.sim.energyCollected += 1;
           this.sim.score += coreScore;
           this.sim.levelScore += coreScore;
+          if (level.overdriveEnabled && this.sim.overdriveState === "charging") {
+            this.sim.overdriveCharge = Math.min(100, (this.sim.overdriveCharge || 0) + 22);
+            if (this.sim.overdriveCharge >= 100) {
+              this.sim.overdriveState = "ready";
+              this.spawnPopup(this.car.x, this.car.y - 22, "OVERDRIVE READY [E]!", "0, 245, 255");
+            }
+          }
           if (!this.tutorial.active && this.sim.gameMode === "campaign") {
             this.achievementManager.recordCoreCollected();
           }
@@ -10757,7 +11070,10 @@
             this.sim.energyCollected >= level.energyTarget
           ) {
             if (level.requiresFinishGate) {
-              if (!this.sim.finishGateActive) {
+              const cpsReady =
+                !level.requiresCheckpoints ||
+                (this.sim.checkpointIndex || 0) >= (this.sim.checkpointsTotal || 0);
+              if (cpsReady && !this.sim.finishGateActive) {
                 this.sim.finishGateActive = true;
                 this.spawnRing(this.car.x, this.car.y, "238, 246, 255", 76);
                 this.spawnPopup(
@@ -10767,6 +11083,13 @@
                   "0, 212, 255"
                 );
                 this.audio.playCorePickup();
+              } else if (!cpsReady) {
+                this.spawnPopup(
+                  this.car.x,
+                  this.car.y - 24,
+                  `CLEAR CHECKPOINT ${(this.sim.checkpointIndex || 0) + 1}/${this.sim.checkpointsTotal}!`,
+                  "0, 245, 255"
+                );
               }
             } else {
               this.handleObjectiveComplete(level);
@@ -10969,14 +11292,120 @@
       }
     }
 
+    activateOverdrive() {
+      const level = this.getCurrentLevel();
+      if (
+        !this.stateMachine.is(GAME_STATES.PLAYING) ||
+        this.tutorial.active ||
+        !level ||
+        !level.overdriveEnabled ||
+        this.sim.overdriveState !== "ready"
+      ) {
+        return false;
+      }
+      this.sim.overdriveState = "active";
+      this.sim.overdriveTimer = 5.5;
+      this.sim.overdriveActivations = (this.sim.overdriveActivations || 0) + 1;
+      this.sim.boostEnergy = Math.max(this.sim.boostEnergy, 55);
+      if (this.sim.gameMode === "campaign") {
+        this.achievementManager.recordOverdriveActivated();
+      }
+      this.audio.playNitroActivate();
+      this.spawnRing(this.car.x, this.car.y, "255, 0, 204", 94);
+      this.spawnPopup(this.car.x, this.car.y - 26, "ECLIPSE OVERDRIVE!", "0, 245, 255");
+      return true;
+    }
+
+    updateOverdrive(dt, level) {
+      if (!level || !level.overdriveEnabled) return;
+      if (this.sim.overdriveState === "charging") {
+        if (this.car.isDrifting && !this.sim.driftCollided) {
+          this.sim.overdriveCharge = Math.min(100, (this.sim.overdriveCharge || 0) + 20 * dt);
+        }
+        if (this.sim.overdriveCharge >= 100) {
+          this.sim.overdriveState = "ready";
+          this.spawnPopup(this.car.x, this.car.y - 22, "OVERDRIVE READY [E]!", "0, 245, 255");
+        }
+      } else if (this.sim.overdriveState === "ready") {
+        // Allow seamless Boost button activation on any input device when Overdrive is Ready
+        if (this.input.isBoosting()) {
+          this.activateOverdrive();
+        }
+      } else if (this.sim.overdriveState === "active") {
+        this.sim.overdriveTimer = Math.max(0, (this.sim.overdriveTimer || 0) - dt);
+        if (this.sim.overdriveTimer <= 0) {
+          this.sim.overdriveState = "cooldown";
+          this.sim.overdriveTimer = 7.0;
+          this.sim.overdriveCharge = 0;
+          this.spawnPopup(this.car.x, this.car.y - 22, "OVERDRIVE COOLDOWN", "199, 139, 255");
+        }
+      } else if (this.sim.overdriveState === "cooldown") {
+        this.sim.overdriveTimer = Math.max(0, (this.sim.overdriveTimer || 0) - dt);
+        if (this.sim.overdriveTimer <= 0) {
+          this.sim.overdriveState = "charging";
+          this.sim.overdriveTimer = 0;
+          this.sim.overdriveCharge = 0;
+        }
+      }
+    }
+
+    updateCheckpoints(level) {
+      if (!level || !level.requiresCheckpoints || this.sim.gameMode !== "campaign") return;
+      const track = this.getActiveTrack();
+      const cps = track.checkpoints;
+      if (!cps || cps.length === 0) return;
+      const nextIdx = this.sim.checkpointIndex || 0;
+      if (nextIdx >= cps.length) return;
+      const targetCp = cps[nextIdx];
+      const hitDist = (targetCp.halfWidth || track.roadHalfWidth) + this.car.radius + 12;
+      const dx = this.car.x - targetCp.x;
+      const dy = this.car.y - targetCp.y;
+      if (dx * dx + dy * dy <= hitDist * hitDist) {
+        this.sim.checkpointIndex = nextIdx + 1;
+        this.sim.score += 150;
+        this.sim.levelScore += 150;
+        this.hud.triggerScorePulse();
+        this.audio.playCorePickup();
+        this.spawnRing(targetCp.x, targetCp.y, "0, 245, 255", 82);
+        this.spawnPopup(
+          targetCp.x,
+          targetCp.y,
+          `CHECKPOINT ${this.sim.checkpointIndex}/${cps.length} +150`,
+          "0, 245, 255"
+        );
+        if (
+          this.sim.checkpointIndex >= cps.length &&
+          this.sim.energyCollected >= level.energyTarget &&
+          !this.sim.finishGateActive
+        ) {
+          this.sim.finishGateActive = true;
+          this.spawnPopup(
+            this.car.x,
+            this.car.y - 24,
+            "FINISH GATE OPEN! CROSS START/FINISH",
+            "0, 212, 255"
+          );
+        }
+      }
+    }
+
     checkFinishGateCompletion(level) {
       if (
         !level ||
         !level.requiresFinishGate ||
-        this.sim.gameMode !== "campaign" ||
-        !this.sim.finishGateActive
+        this.sim.gameMode !== "campaign"
       ) {
         return false;
+      }
+      if (!this.sim.finishGateActive) {
+        const cpsReady =
+          !level.requiresCheckpoints ||
+          (this.sim.checkpointIndex || 0) >= (this.sim.checkpointsTotal || 0);
+        if (cpsReady && this.sim.energyCollected >= level.energyTarget) {
+          this.sim.finishGateActive = true;
+        } else {
+          return false;
+        }
       }
       const p = this.car.progress;
       const prev = this.car.prevProgress;
@@ -11073,7 +11502,11 @@
       } else {
         const timeBonus = Math.round(this.sim.timeRemaining * 15);
         const livesBonus = Math.max(0, this.sim.lives) * 200;
-        const levelBonus = baseReward + timeBonus + livesBonus;
+        const champAward = 500;
+        const driftAward = Math.min(500, Math.round(this.sim.sessionBestDrift || 0));
+        const cleanFinale = this.sim.runCollisions === 0 ? 500 : 0;
+        const levelBonus =
+          baseReward + timeBonus + livesBonus + champAward + driftAward + cleanFinale;
         this.sim.score += levelBonus;
         this.sim.levelScore += levelBonus;
         this.recordCompletedReplay(level);
@@ -11083,6 +11516,13 @@
           this.sim.levelScore,
           this.sim.sessionBestDrift
         );
+        this.sim.newRecordBadges.push(`ECLIPSE CHAMPION +${champAward}`);
+        if (driftAward > 0) {
+          this.sim.newRecordBadges.push(`DRIFT BONUS +${driftAward}`);
+        }
+        if (cleanFinale > 0) {
+          this.sim.newRecordBadges.push(`CLEAN FINALE +${cleanFinale}`);
+        }
         if (this.sim.newDriftRecordThisRun) {
           this.sim.newRecordBadges.push("NEW DRIFT RECORD!");
         }

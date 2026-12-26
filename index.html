@@ -86,6 +86,16 @@
           <span class="hud-value hud-value--cyan" id="hud-storm-alert">CLEAR RUN</span>
         </div>
 
+        <div class="hud-card hud-card--overdrive" data-metric="overdrive" id="hud-card-overdrive" data-overdrive="charging" title="Eclipse Overdrive Surge ([E] or Boost when Ready)" hidden>
+          <div class="boost-header">
+            <span class="hud-label">OVERDRIVE</span>
+            <span class="hud-value hud-value--cyan" id="hud-overdrive-status">0%</span>
+          </div>
+          <div class="boost-track overdrive-track" role="progressbar" aria-label="Eclipse Overdrive Charge" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hud-overdrive-bar-wrap">
+            <div class="overdrive-fill" id="hud-overdrive-fill" style="width: 0%;"></div>
+          </div>
+        </div>
+
         <div class="hud-card hud-card--gamepad" data-metric="gamepad" id="hud-card-gamepad" title="Gamepad Connection Status">
           <span class="hud-label">CONTROLLER</span>
           <span class="hud-value hud-gamepad-row">
@@ -132,6 +142,10 @@
         </div>
 
         <div class="touch-cluster touch-cluster--right" role="group" aria-label="Throttle and Boost Controls">
+          <button type="button" class="touch-btn touch-btn--overdrive" id="btn-overdrive-trigger" aria-label="Activate Eclipse Overdrive" hidden>
+            <span class="touch-icon" aria-hidden="true">&#9733;</span>
+            <span class="touch-label">OVERDRIVE</span>
+          </button>
           <button type="button" class="touch-btn touch-btn--nitro" id="touch-boost" data-touch-action="boost" aria-label="Nitro Boost">
             <span class="touch-icon" aria-hidden="true">&#9889;</span>
             <span class="touch-label">NITRO</span>
@@ -775,12 +789,52 @@
         </div>
       </section>
 
+      <!-- CHAMPIONSHIP INTRO Overlay (Level 05) -->
+      <section class="overlay-screen" id="overlay-championship-intro" aria-labelledby="champ-intro-heading" hidden>
+        <div class="panel panel--wide panel--championship">
+          <span class="panel-eyebrow">FINAL CHAMPIONSHIP CIRCUIT // SECTOR 05</span>
+          <h2 class="panel-title title-neon-magenta" id="champ-intro-heading">ECLIPSE OVERDRIVE</h2>
+          <p class="panel-copy">Conquer the artificial solar-eclipse arena circuit with extreme precision, drift combos, and Eclipse Overdrive surge.</p>
+          <div class="champ-objectives-grid" role="list" aria-label="Final Championship Objectives">
+            <div class="champ-obj-card" role="listitem">
+              <span class="champ-obj-tag">01 // ENERGY CORES</span>
+              <strong>Collect 14 Cores</strong>
+              <span>Master alternating hairpins, S-curves, and narrow eclipse gates.</span>
+            </div>
+            <div class="champ-obj-card" role="listitem">
+              <span class="champ-obj-tag">02 // CHECKPOINTS</span>
+              <strong>Clear 3 Sectors + Finish</strong>
+              <span>Pass CP 1 → CP 2 → CP 3 before unlocking the Championship Finish Arch.</span>
+            </div>
+            <div class="champ-obj-card" role="listitem">
+              <span class="champ-obj-tag">03 // ECLIPSE OVERDRIVE</span>
+              <strong>Charge &amp; Surge ([E] / Boost)</strong>
+              <span>Drift &amp; collect cores to 100%, then ignite 5.5s speed, grip &amp; 2x score surge.</span>
+            </div>
+            <div class="champ-obj-card" role="listitem">
+              <span class="champ-obj-tag">04 // EXTREME FINALE</span>
+              <strong>75s Countdown • 3 Lives</strong>
+              <span>Outrace 3 elite AI rivals, evade 12 blockers &amp; conquer the finale!</span>
+            </div>
+          </div>
+          <div class="action-stack action-stack--inline">
+            <button type="button" class="btn btn--primary" id="btn-champ-launch">Ignite Finale</button>
+            <button type="button" class="btn btn--ghost" id="btn-champ-menu">Main Menu</button>
+          </div>
+        </div>
+      </section>
+
       <!-- WIN Overlay -->
       <section class="overlay-screen" id="overlay-win" aria-labelledby="win-heading" hidden>
-        <div class="panel panel--compact panel--victory">
+        <div class="panel panel--compact panel--victory" id="panel-win">
           <span class="panel-eyebrow" id="summary-win-eyebrow">ALL SECTORS CONQUERED</span>
           <h2 class="panel-title title-neon-magenta" id="win-heading">VICTORY</h2>
           <p class="panel-copy" id="summary-win-subtitle">All 5 Neon Drift sectors conquered!</p>
+          <div class="win-champ-awards" id="win-champ-awards" hidden>
+            <span class="champ-trophy-badge" id="win-champion-trophy">&#127942; ECLIPSE CHAMPION TROPHY</span>
+            <span class="champ-achieve-pill" id="summary-win-achievements">TROPHIES: 0 / 12</span>
+            <span class="champ-drift-pill" id="summary-win-drift">BEST DRIFT: 0</span>
+          </div>
           <div class="record-banner-row" id="summary-win-records" hidden></div>
           <div class="summary-grid">
             <div class="summary-item">
@@ -800,6 +854,7 @@
               <span class="summary-value" id="summary-win-lives">3 / 3</span>
             </div>
           </div>
+          <div class="win-campaign-summary" id="win-campaign-summary" role="list" aria-label="Five-Level Campaign Summary" hidden></div>
           <div class="action-stack">
             <button type="button" class="btn btn--primary" id="btn-win-restart-all">Restart Game (Level 1)</button>
             <button type="button" class="btn btn--secondary" id="btn-win-watch-replay" hidden>Watch Replay</button>
