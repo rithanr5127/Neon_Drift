@@ -75,9 +75,9 @@ Supports standard browser Gamepad API controllers simultaneously with keyboard a
 Every circuit features a 5-layer depth environment kept strictly separated from collision geometry so track rails stay crisp:
 - **Layer 0 (Parallax Horizon)**: Distant megastructure towers scrolling with camera parallax depth and rooftop beacons
 - **Layer 1 (Sub-Deck Grid & Light Panels)**: Animated shoulder light bars (`chevron`, `equalizer`, `wave`, and `conduit` motifs per track)
-- **Layer 2 (2.5D Futuristic Architecture)**: Extruded rooftop structures unique to each sector (Training hangars/pylons, Cyber towers/helipads, Helix spires/arrays, Reactor silos/capacitors)
+- **Layer 2 (2.5D Futuristic Architecture)**: Extruded rooftop structures unique to each sector (Training hangars/pylons, Cyber towers/helipads, Pulse spires/arrays, Storm towers/capacitors, Eclipse silos/capacitors)
 - **Layer 3 & 4 (Track Rails & Gameplay Plane)**: Clear outer/inner neon track boundaries, gameplay cores, blockers, and drift particles
-- **Layer 5 (Holograms & Neon Ads)**: Floating wireframe holograms and animated marquee roadside billboards tailored per circuit (`DRIFT // LAB`, `NEON CORP`, `HELIX SYNC`, `OVERDRIVE`)
+- **Layer 5 (Holograms & Neon Ads)**: Floating wireframe holograms and animated marquee roadside billboards tailored per circuit (`DRIFT // LAB`, `NEON CORP`, `PULSE // SYNC`, `CYBERSTORM`, `ECLIPSE // 05`)
 
 ### Weather & Road Condition System
 Optional atmospheric weather and predictable surface-grip conditions configured per level or overridden in Settings (`Auto`, `Clear / Dry`, `Neon Fog`, `Cyber Rain`, `Ion Storm`):
@@ -183,22 +183,22 @@ Upgrades visual polish while preserving **NEON DRIFT**'s cyan/magenta palette an
 - **Objective**: Collect **10 Energy Cores** before time expires or all 3 lives are lost to unlock Level 3 (`LEVEL_COMPLETE`).
 
 ### Level 03 — PULSE CIRCUIT
-- **Track**: High-speed twin-apex pulse track (`#0c0a26`) with cross-diagonal neon grid lines and cyber rain/storm progression.
-- **Hazards**: 9 moving neon blockers across twin sweepers and apex patrols, 3 AI rivals, and **3 Lives**.
+- **Track**: Twin-apex horizontal double-chicane super-circuit (`#0b0e26`) with cyan/magenta cross-diagonal pulse grid lines and cyber rain-to-storm progression.
+- **Hazards**: 9 rhythmic twin-phase neon blockers (counter-phased chicane sweepers and apex patrols), 3 AI rivals, and **3 Lives**.
 - **Timer**: **68-second countdown timer** (Normal).
-- **Objective**: Collect **12 Energy Cores** to unlock Level 4 (`LEVEL_COMPLETE`).
+- **Objective**: Collect **12 Energy Cores** across triple-frequency chicane drift lines to unlock Level 4 (`LEVEL_COMPLETE`).
 
 ### Level 04 — CYBERSTORM RUN
-- **Track**: Thunder-charged storm expressway (`#0a1126`) with active lightning, wet road physics (`86%–82%` grip), and aggressive staggered blocker lanes.
-- **Hazards**: 10 fast moving neon blockers, 3 AI rivals, and **3 Lives**.
+- **Track**: High-speed vertical thunderbolt switchback expressway (`#081126`) with active lightning, wet storm physics (`86%–82%` grip), and staggered blocker lanes.
+- **Hazards**: 10 fast moving storm blockers, 3 AI rivals, and **3 Lives**.
 - **Timer**: **65-second countdown timer** (Normal).
-- **Objective**: Collect **14 Energy Cores** to unlock Level 5 (`LEVEL_COMPLETE`).
+- **Objective**: Collect **14 Energy Cores** on zigzag switchback racing lines to unlock Level 5 (`LEVEL_COMPLETE`).
 
 ### Level 05 — ECLIPSE OVERDRIVE
-- **Track**: Tight narrow-corridor solar-plasma championship reactor circuit (`#140a1a`) with concentric reactor rings and mist-to-storm weather shifts.
-- **Hazards**: 12 high-speed agile reactor blockers, 3 AI rivals, and **3 Lives**.
+- **Track**: Championship solar-eclipse tri-lobe corona circuit (`#140a1a`) with concentric corona rings and mist-to-storm weather shifts.
+- **Hazards**: 12 high-speed agile championship blockers, 3 AI rivals, and **3 Lives**.
 - **Timer**: **60-second countdown timer** (Normal).
-- **Objective**: Collect **16 Energy Cores** on demanding apex routes before time runs out or lives expire to achieve **FINAL VICTORY (`WIN`)**.
+- **Objective**: Collect **16 Energy Cores** on orbital corona apexes before time runs out or lives expire to achieve **FINAL VICTORY (`WIN`)**.
 
 ## Scoring & Mechanics
 

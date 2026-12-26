@@ -196,15 +196,15 @@
       name: "PULSE CIRCUIT",
       tier: "PRO CIRCUIT",
       difficultyTag: "PRO",
-      environment: "helix",
-      bgColor: "#060414",
-      roadColor: "#0c0a26",
+      environment: "pulse",
+      bgColor: "#050616",
+      roadColor: "#0b0e26",
       description:
-        "High-speed twin-apex pulse track with 9 moving blockers and a 68s countdown. Collect 12 energy cores.",
-      accentPrimary: "#ff00cc",
-      accentSecondary: "#00f5ff",
-      driftAccent: "#9d4edd",
-      gridGlow: "rgba(255, 0, 204, 0.14)",
+        "Twin-apex neon chicane circuit with counter-phased pulse blockers and a 68s countdown. Collect 12 energy cores.",
+      accentPrimary: "#00f5ff",
+      accentSecondary: "#ff00cc",
+      driftAccent: "#38b6ff",
+      gridGlow: "rgba(0, 245, 255, 0.14)",
       singleScreen: false,
       roadHalfWidth: 114,
       timerMode: "countdown",
@@ -218,23 +218,22 @@
       aiEnabled: true,
       aiCount: 3,
       rewardBase: 700,
-      routeStyle: "helix",
-      weather: { initial: "rain", shiftWeather: "storm", shiftProgress: 0.5 },
+      routeStyle: "pulse",
+      weather: { initial: "rain", shiftWeather: "storm", shiftProgress: 0.55 },
       controlPoints: [
-        { x: -240, y: -620 },
-        { x: 360, y: -620 },
-        { x: 920, y: -460 },
-        { x: 1080, y: -60 },
-        { x: 760, y: 180 },
-        { x: 1060, y: 520 },
-        { x: 640, y: 760 },
-        { x: 120, y: 600 },
-        { x: -380, y: 740 },
-        { x: -940, y: 520 },
-        { x: -1080, y: 120 },
-        { x: -720, y: -160 },
-        { x: -1020, y: -440 },
-        { x: -660, y: -620 },
+        { x: -560, y: -560 },
+        { x: -80, y: -440 },
+        { x: 420, y: -620 },
+        { x: 1020, y: -480 },
+        { x: 1220, y: -40 },
+        { x: 1020, y: 420 },
+        { x: 520, y: 580 },
+        { x: 140, y: 260 },
+        { x: -240, y: 580 },
+        { x: -780, y: 520 },
+        { x: -1180, y: 180 },
+        { x: -1160, y: -280 },
+        { x: -860, y: -520 },
       ],
     },
     {
@@ -244,13 +243,13 @@
       tier: "STORM GAUNTLET",
       difficultyTag: "EXPERT",
       environment: "storm",
-      bgColor: "#040816",
-      roadColor: "#0a1126",
+      bgColor: "#030816",
+      roadColor: "#081126",
       description:
-        "Thunder-charged storm expressway with 10 aggressive blockers and a 65s countdown. Collect 14 energy cores.",
+        "Thunder-charged switchback expressway with 10 aggressive storm blockers and a 65s countdown. Collect 14 energy cores.",
       accentPrimary: "#38b6ff",
       accentSecondary: "#9d4edd",
-      driftAccent: "#ff00cc",
+      driftAccent: "#00f5ff",
       gridGlow: "rgba(56, 182, 255, 0.15)",
       singleScreen: false,
       roadHalfWidth: 110,
@@ -265,23 +264,22 @@
       aiEnabled: true,
       aiCount: 3,
       rewardBase: 850,
-      routeStyle: "reactor",
+      routeStyle: "storm",
       weather: { initial: "storm", shiftWeather: null, shiftProgress: 0 },
       controlPoints: [
-        { x: -200, y: -640 },
-        { x: 420, y: -640 },
-        { x: 960, y: -480 },
-        { x: 1100, y: -100 },
-        { x: 740, y: 150 },
-        { x: 1020, y: 490 },
-        { x: 560, y: 740 },
-        { x: 40, y: 580 },
-        { x: -420, y: 720 },
-        { x: -920, y: 540 },
-        { x: -1120, y: 160 },
-        { x: -760, y: -120 },
-        { x: -1040, y: -430 },
-        { x: -640, y: -640 },
+        { x: -320, y: -760 },
+        { x: 260, y: -820 },
+        { x: 780, y: -520 },
+        { x: 520, y: -120 },
+        { x: 960, y: 240 },
+        { x: 820, y: 680 },
+        { x: 280, y: 820 },
+        { x: -220, y: 540 },
+        { x: -640, y: 800 },
+        { x: -1020, y: 440 },
+        { x: -720, y: 40 },
+        { x: -1040, y: -360 },
+        { x: -760, y: -720 },
       ],
     },
     {
@@ -290,11 +288,11 @@
       name: "ECLIPSE OVERDRIVE",
       tier: "FINAL ECLIPSE",
       difficultyTag: "MASTER",
-      environment: "reactor",
+      environment: "eclipse",
       bgColor: "#09040e",
       roadColor: "#140a1a",
       description:
-        "Ultimate solar-plasma championship circuit with 12 agile blockers and a 60s countdown. Collect 16 energy cores.",
+        "Championship solar-eclipse corona circuit with 12 agile blockers and a 60s countdown. Collect 16 energy cores.",
       accentPrimary: "#ff6b35",
       accentSecondary: "#00f5ff",
       driftAccent: "#ff00cc",
@@ -312,25 +310,24 @@
       aiEnabled: true,
       aiCount: 3,
       rewardBase: 1000,
-      routeStyle: "reactor",
+      routeStyle: "eclipse",
       weather: { initial: "mist", shiftWeather: "storm", shiftProgress: 0.45 },
       controlPoints: [
-        { x: -220, y: -680 },
-        { x: 380, y: -680 },
-        { x: 860, y: -560 },
-        { x: 1120, y: -200 },
-        { x: 840, y: 80 },
-        { x: 1140, y: 380 },
-        { x: 820, y: 720 },
-        { x: 280, y: 540 },
-        { x: -100, y: 760 },
-        { x: -640, y: 660 },
-        { x: -1080, y: 400 },
-        { x: -820, y: 60 },
-        { x: -1120, y: -260 },
-        { x: -880, y: -580 },
-        { x: -580, y: -470 },
-        { x: -380, y: -670 },
+        { x: -360, y: -820 },
+        { x: 240, y: -840 },
+        { x: 820, y: -640 },
+        { x: 1220, y: -220 },
+        { x: 960, y: 60 },
+        { x: 1240, y: 420 },
+        { x: 820, y: 800 },
+        { x: 340, y: 860 },
+        { x: 20, y: 420 },
+        { x: -320, y: 860 },
+        { x: -880, y: 760 },
+        { x: -1240, y: 340 },
+        { x: -860, y: -40 },
+        { x: -1240, y: -420 },
+        { x: -860, y: -760 },
       ],
     },
   ]);
@@ -3237,13 +3234,19 @@
         const idx = Math.floor(((i + 0.65) / count) * n) % n;
         const pt = this.points[idx];
         let lateralPattern = 0;
-        if (this.level.routeStyle === "helix") {
-          // Flowing outer-to-inner drift apex weaving route
-          lateralPattern = Math.sin((i / count) * Math.PI * 4) * lateralSpread;
-        } else if (this.level.routeStyle === "reactor") {
-          // Alternating tight apex / barrier-skimming reactor route
-          const side = i % 2 === 0 ? 1 : -1;
-          lateralPattern = side * lateralSpread * (i % 4 === 0 ? 0.5 : 1.0);
+        if (this.level.routeStyle === "pulse") {
+          // Triple-frequency chicane drift pulse rhythm
+          lateralPattern = Math.sin((i / count) * Math.PI * 6) * lateralSpread;
+        } else if (this.level.routeStyle === "storm") {
+          // Lightning switchback zigzag racing line
+          const sign = i % 2 === 0 ? 1 : -1;
+          lateralPattern = sign * lateralSpread * ((i % 3) === 0 ? 0.45 : 1.0);
+        } else if (this.level.routeStyle === "eclipse") {
+          // Orbital corona inner/outer apex weaving route
+          lateralPattern =
+            Math.cos((i / count) * Math.PI * 3) *
+            lateralSpread *
+            (i % 2 === 0 ? 1.0 : 0.65);
         } else {
           lateralPattern =
             i % 3 === 0 ? 0 : i % 2 === 0 ? lateralSpread : -lateralSpread;
@@ -3309,47 +3312,47 @@
       let configs;
 
       if (this.level.index === 2) {
-        // Level 3 (Pulse Circuit): 9 blockers with twin counter-phased sweepers and apex patrols
+        // Level 3 (Pulse Circuit): 9 rhythmic twin-phase chicane sweepers and apex patrols
         configs = [
-          { frac: 0.11, type: "sweeper", speed: 2.1, phase: 0.0, halfW: 26, halfH: 12 },
-          { frac: 0.21, type: "sweeper", speed: 2.1, phase: Math.PI, halfW: 26, halfH: 12 },
-          { frac: 0.32, type: "patrol", speed: 1.45, phase: 0.4, span: 13, halfW: 22, halfH: 13 },
-          { frac: 0.44, type: "sweeper", speed: 2.5, phase: 1.2, halfW: 28, halfH: 12 },
-          { frac: 0.55, type: "sweeper", speed: 2.35, phase: 2.7, halfW: 26, halfH: 12 },
-          { frac: 0.65, type: "patrol", speed: 1.55, phase: 1.9, span: 14, halfW: 22, halfH: 13 },
-          { frac: 0.76, type: "sweeper", speed: 2.6, phase: 0.8, halfW: 28, halfH: 12 },
-          { frac: 0.85, type: "sweeper", speed: 2.6, phase: 3.9, halfW: 28, halfH: 12 },
-          { frac: 0.93, type: "patrol", speed: 1.4, phase: 3.1, span: 10, halfW: 22, halfH: 12 },
+          { frac: 0.12, type: "sweeper", speed: 2.15, phase: 0.0, halfW: 26, halfH: 12 },
+          { frac: 0.22, type: "sweeper", speed: 2.15, phase: Math.PI, halfW: 26, halfH: 12 },
+          { frac: 0.33, type: "patrol", speed: 1.45, phase: 0.5, span: 13, halfW: 22, halfH: 13 },
+          { frac: 0.44, type: "sweeper", speed: 2.45, phase: 1.1, halfW: 28, halfH: 12 },
+          { frac: 0.54, type: "sweeper", speed: 2.45, phase: 4.24, halfW: 26, halfH: 12 },
+          { frac: 0.65, type: "patrol", speed: 1.55, phase: 2.0, span: 14, halfW: 22, halfH: 13 },
+          { frac: 0.76, type: "sweeper", speed: 2.55, phase: 0.9, halfW: 28, halfH: 12 },
+          { frac: 0.85, type: "sweeper", speed: 2.55, phase: 4.04, halfW: 28, halfH: 12 },
+          { frac: 0.94, type: "patrol", speed: 1.4, phase: 3.1, span: 10, halfW: 22, halfH: 12 },
         ];
       } else if (this.level.index === 3) {
-        // Level 4 (Cyberstorm Run): 10 aggressive storm blockers and weaving patrols
+        // Level 4 (Cyberstorm Run): 10 storm switchback blockers and lightning patrols
         configs = [
-          { frac: 0.10, type: "sweeper", speed: 2.3, phase: 0.0, halfW: 26, halfH: 12 },
-          { frac: 0.19, type: "sweeper", speed: 2.35, phase: Math.PI * 0.75, halfW: 26, halfH: 12 },
-          { frac: 0.28, type: "patrol", speed: 1.55, phase: 0.5, span: 13, halfW: 22, halfH: 13 },
-          { frac: 0.37, type: "sweeper", speed: 2.65, phase: 1.6, halfW: 28, halfH: 12 },
-          { frac: 0.47, type: "sweeper", speed: 2.55, phase: 3.9, halfW: 26, halfH: 12 },
-          { frac: 0.56, type: "patrol", speed: 1.65, phase: 2.2, span: 14, halfW: 22, halfH: 13 },
-          { frac: 0.66, type: "sweeper", speed: 2.7, phase: 0.9, halfW: 28, halfH: 12 },
-          { frac: 0.75, type: "sweeper", speed: 2.65, phase: 4.1, halfW: 28, halfH: 12 },
-          { frac: 0.85, type: "patrol", speed: 1.55, phase: 1.3, span: 12, halfW: 22, halfH: 13 },
-          { frac: 0.93, type: "sweeper", speed: 2.45, phase: 5.0, halfW: 26, halfH: 12 },
+          { frac: 0.11, type: "sweeper", speed: 2.35, phase: 0.2, halfW: 26, halfH: 12 },
+          { frac: 0.20, type: "sweeper", speed: 2.4, phase: 2.5, halfW: 26, halfH: 12 },
+          { frac: 0.29, type: "patrol", speed: 1.6, phase: 0.6, span: 13, halfW: 22, halfH: 13 },
+          { frac: 0.38, type: "sweeper", speed: 2.65, phase: 1.4, halfW: 28, halfH: 12 },
+          { frac: 0.48, type: "sweeper", speed: 2.55, phase: 3.9, halfW: 26, halfH: 12 },
+          { frac: 0.57, type: "patrol", speed: 1.65, phase: 2.3, span: 14, halfW: 22, halfH: 13 },
+          { frac: 0.67, type: "sweeper", speed: 2.75, phase: 0.8, halfW: 28, halfH: 12 },
+          { frac: 0.76, type: "sweeper", speed: 2.65, phase: 4.1, halfW: 28, halfH: 12 },
+          { frac: 0.86, type: "patrol", speed: 1.55, phase: 1.4, span: 12, halfW: 22, halfH: 13 },
+          { frac: 0.94, type: "sweeper", speed: 2.5, phase: 5.1, halfW: 26, halfH: 12 },
         ];
       } else if (this.level.index === 4) {
-        // Level 5 (Eclipse Overdrive): 12 high-speed championship reactor blockers
+        // Level 5 (Eclipse Overdrive): 12 high-speed championship eclipse blockers
         configs = [
-          { frac: 0.08, type: "sweeper", speed: 2.45, phase: 0.0, halfW: 26, halfH: 12 },
-          { frac: 0.16, type: "sweeper", speed: 2.55, phase: Math.PI * 0.8, halfW: 26, halfH: 12 },
-          { frac: 0.24, type: "patrol", speed: 1.65, phase: 0.3, span: 12, halfW: 22, halfH: 13 },
-          { frac: 0.32, type: "sweeper", speed: 2.75, phase: 1.7, halfW: 28, halfH: 12 },
-          { frac: 0.40, type: "sweeper", speed: 2.7, phase: 4.1, halfW: 26, halfH: 12 },
-          { frac: 0.48, type: "patrol", speed: 1.75, phase: 2.1, span: 14, halfW: 22, halfH: 13 },
-          { frac: 0.56, type: "sweeper", speed: 2.85, phase: 0.6, halfW: 28, halfH: 12 },
-          { frac: 0.64, type: "sweeper", speed: 2.85, phase: 3.7, halfW: 28, halfH: 12 },
-          { frac: 0.72, type: "patrol", speed: 1.65, phase: 1.1, span: 13, halfW: 22, halfH: 13 },
-          { frac: 0.80, type: "sweeper", speed: 2.75, phase: 2.5, halfW: 26, halfH: 12 },
-          { frac: 0.88, type: "sweeper", speed: 2.6, phase: 5.2, halfW: 26, halfH: 12 },
-          { frac: 0.95, type: "patrol", speed: 1.7, phase: 3.8, span: 11, halfW: 22, halfH: 12 },
+          { frac: 0.09, type: "sweeper", speed: 2.5, phase: 0.0, halfW: 26, halfH: 12 },
+          { frac: 0.17, type: "sweeper", speed: 2.6, phase: Math.PI * 0.85, halfW: 26, halfH: 12 },
+          { frac: 0.25, type: "patrol", speed: 1.7, phase: 0.4, span: 12, halfW: 22, halfH: 13 },
+          { frac: 0.33, type: "sweeper", speed: 2.8, phase: 1.8, halfW: 28, halfH: 12 },
+          { frac: 0.41, type: "sweeper", speed: 2.75, phase: 4.2, halfW: 26, halfH: 12 },
+          { frac: 0.49, type: "patrol", speed: 1.8, phase: 2.2, span: 14, halfW: 22, halfH: 13 },
+          { frac: 0.57, type: "sweeper", speed: 2.9, phase: 0.7, halfW: 28, halfH: 12 },
+          { frac: 0.65, type: "sweeper", speed: 2.85, phase: 3.8, halfW: 28, halfH: 12 },
+          { frac: 0.73, type: "patrol", speed: 1.7, phase: 1.2, span: 13, halfW: 22, halfH: 13 },
+          { frac: 0.81, type: "sweeper", speed: 2.75, phase: 2.6, halfW: 26, halfH: 12 },
+          { frac: 0.89, type: "sweeper", speed: 2.65, phase: 5.2, halfW: 26, halfH: 12 },
+          { frac: 0.95, type: "patrol", speed: 1.75, phase: 3.7, span: 11, halfW: 22, halfH: 12 },
         ];
       } else {
         // Level 2 original 7-blocker arrangement preserved unchanged
@@ -3609,9 +3612,9 @@
       const panelStyle =
         env === "training"
           ? "chevron"
-          : env === "helix"
+          : env === "pulse"
             ? "wave"
-            : env === "reactor"
+            : env === "eclipse"
               ? "conduit"
               : "equalizer";
       for (let i = 4; i < n - 3; i += panelStep) {
@@ -3639,26 +3642,26 @@
       const slogansByEnv = {
         training: ["DRIFT // LAB", "APEX LINE", "NITRO 100%", "G0051 // 01"],
         neon: ["NEON CORP", "CYBER TURBO", "HYPER DRIFT", "SYNTH 2099", "SECTOR // 02"],
-        helix: ["PULSE // SYNC", "HYPER FLOW", "VECTOR PRO", "MAG // TRACE", "SECTOR // 03"],
+        pulse: ["PULSE // SYNC", "HYPER FLOW", "VECTOR PRO", "CHICANE // 03", "SECTOR // 03"],
         storm: ["CYBERSTORM", "ION SURGE", "STORM // 04", "GRIP WARN", "APEX RAIN"],
-        reactor: ["ECLIPSE // 05", "OVERDRIVE", "CORE // MAX", "VOLT 9000", "FUSION APEX"],
+        eclipse: ["ECLIPSE // 05", "OVERDRIVE", "CORONA // MAX", "SOLAR 9000", "APEX FINALE"],
       };
       const holoTypesByEnv = {
         training: ["ring", "cube"],
         neon: ["prism", "ring"],
-        helix: ["helix", "prism"],
-        storm: ["ring", "helix"],
-        reactor: ["reactor", "helix"],
+        pulse: ["diamond", "prism"],
+        storm: ["ring", "diamond"],
+        eclipse: ["corona", "diamond"],
       };
 
       const bArchetypes =
         env === "training"
           ? ["hangar", "pylon"]
-          : env === "helix"
+          : env === "pulse"
             ? ["spire", "array"]
             : env === "storm"
               ? ["tower", "capacitor"]
-              : env === "reactor"
+              : env === "eclipse"
                 ? ["silo", "capacitor"]
                 : ["tower", "helipad"];
 
@@ -4513,25 +4516,25 @@
       }
       ctx.stroke();
 
-      if (level.environment === "helix" || level.environment === "storm") {
-        // Cross-diagonal accent grid
+      if (level.environment === "pulse" || level.environment === "storm") {
+        // Cross-diagonal accent grid for Pulse Circuit & Cyberstorm Run
         ctx.strokeStyle =
           level.environment === "storm"
             ? "rgba(56, 182, 255, 0.08)"
-            : "rgba(0, 245, 255, 0.06)";
+            : "rgba(0, 245, 255, 0.07)";
         ctx.beginPath();
         for (let x = startX - step * 4; x <= endX + step * 4; x += step * 2) {
           ctx.moveTo(x, startY);
           ctx.lineTo(x + (endY - startY) * 0.4, endY);
         }
         ctx.stroke();
-      } else if (level.environment === "reactor") {
-        // Concentric solar-plasma reactor core rings at arena center
-        const ringRadii = [180, 320, 480];
+      } else if (level.environment === "eclipse") {
+        // Concentric solar-eclipse corona rings at arena center
+        const ringRadii = [190, 340, 510];
         for (let i = 0; i < ringRadii.length; i += 1) {
           ctx.strokeStyle =
             i % 2 === 0
-              ? "rgba(255, 107, 53, 0.18)"
+              ? "rgba(255, 107, 53, 0.20)"
               : "rgba(0, 245, 255, 0.14)";
           ctx.lineWidth = 2;
           ctx.beginPath();
@@ -4742,7 +4745,7 @@
             const wave = 0.5 + 0.5 * Math.sin(time * 5.0 - p.phase + s * 1.4);
             lit = 0.18 + wave * 0.8;
           } else {
-            // Reactor conduit surge
+            // Eclipse conduit surge
             const surge = Math.abs(Math.sin(time * 7.2 + p.phase + s * 0.9));
             lit = surge > 0.72 ? 0.98 : 0.2;
           }
@@ -4923,7 +4926,7 @@
         ctx.strokeStyle = h.color;
         ctx.lineWidth = 1.6;
 
-        if (h.kind === "ring" || h.kind === "reactor") {
+        if (h.kind === "ring" || h.kind === "corona") {
           ctx.save();
           ctx.rotate(time * 1.4 + h.phase);
           ctx.beginPath();
@@ -4936,7 +4939,7 @@
           ctx.stroke();
           ctx.setLineDash([]);
           ctx.restore();
-        } else if (h.kind === "helix") {
+        } else if (h.kind === "diamond") {
           ctx.save();
           ctx.rotate(time * 1.6 + h.phase);
           for (let d = 0; d < 2; d += 1) {
